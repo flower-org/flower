@@ -17,9 +17,6 @@ public @interface EventProfileContainer {
    */
   String name() default "";
 
-  /** State Serializer */
-  Class<?> serializer() default void.class;
-
   /**
    * Optional: what the Event Profile does, shown in its node in the generated Mermaid diagrams of Flows it's bound to.
    *

@@ -11,7 +11,6 @@ import com.flower.conf.FlowFuture;
 import com.flower.conf.FlowId;
 import com.flower.conf.InternalFlowExec;
 import com.flower.conf.MermaidOptions;
-import com.flower.conf.StateSerializer;
 import com.flower.conf.StepInfoPrm;
 import com.flower.engine.FlowImpl;
 import com.flower.engine.FlowerId;
@@ -58,21 +57,18 @@ public class FlowExecImpl<T> implements InternalFlowExec<T> {
   final FlowCallContext flowCallContext;
   final FlowExecCallback flowExecCallback;
   final ScheduledExecutorService scheduler;
-  @Nullable final StateSerializer<T> stateSerializer;
 
   public FlowExecImpl(
       FlowRunner flowRunner,
       Class<T> flowType,
       FlowCallContext flowCallContext,
       FlowExecCallback flowExecCallback,
-      ScheduledExecutorService scheduler,
-      @Nullable StateSerializer<T> stateSerializer) {
+      ScheduledExecutorService scheduler) {
     this.flowRunner = flowRunner;
     this.flowType = flowType;
     this.flowCallContext = flowCallContext;
     this.flowExecCallback = flowExecCallback;
     this.scheduler = scheduler;
-    this.stateSerializer = stateSerializer;
   }
 
   @Override
@@ -651,11 +647,5 @@ public class FlowExecImpl<T> implements InternalFlowExec<T> {
 
   public Class<T> getFlowType() {
     return flowType;
-  }
-
-  @Nullable
-  @Override
-  public StateSerializer<T> getStateSerializer() {
-    return stateSerializer;
   }
 }

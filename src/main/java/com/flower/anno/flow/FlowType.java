@@ -26,9 +26,6 @@ public @interface FlowType {
   /** @return First Step name */
   String firstStep() default "";
 
-  /** State Serializer */
-  Class<?> serializer() default void.class;
-
   /** True, if Flow can be restarted after reaching its final state, i.e. `FlowExec.continue(finalState)` will restart the Flow.
    * EventProfile states will be reset in this case.
    *

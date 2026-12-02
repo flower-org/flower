@@ -4,9 +4,7 @@ import com.flower.conf.FactoryOfFlowTypeFactories;
 import com.flower.conf.FlowExec;
 import com.flower.conf.FlowExecCallback;
 import com.flower.conf.FlowId;
-import com.flower.conf.FlowRepoPrm;
 import com.flower.conf.InternalFlowExec;
-import com.flower.conf.StateSerializer;
 import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.engine.configuration.FlowTypeRecord;
@@ -127,8 +125,7 @@ public class FlowRunner implements FlowExecCallback {
               eventExceptionReporter,
               functionExecutor);
       Class<?> flowType = flowTypeRecord.flowType;
-      //TODO: implement StateSerializer
-      InternalFlowExec<?> flowExec = createExec(flowType, flowCallContext, null);
+      InternalFlowExec<?> flowExec = createExec(flowType, flowCallContext);
       flowExecByClass.put(flowTypeRecord.flowType, flowExec);
       flowExecByName.put(flowTypeRecord.flowTypeName, flowExec);
     }
@@ -140,8 +137,8 @@ public class FlowRunner implements FlowExecCallback {
     flowTypeFactoriesList.clear();
   }
 
-  private <T> InternalFlowExec<T> createExec(Class<T> flowType, FlowCallContext flowCallContext, @Nullable StateSerializer<T> stateSerializer) {
-    return new FlowExecImpl<>(this, flowType, flowCallContext, this, scheduler, stateSerializer);
+  private <T> InternalFlowExec<T> createExec(Class<T> flowType, FlowCallContext flowCallContext) {
+    return new FlowExecImpl<>(this, flowType, flowCallContext, this, scheduler);
   }
 
   // ------------------------------------------------------------------

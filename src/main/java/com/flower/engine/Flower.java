@@ -2,7 +2,6 @@ package com.flower.engine;
 
 import com.flower.conf.EventExceptionHandler;
 import com.flower.conf.FlowExec;
-import com.flower.conf.StateSerializer;
 import com.flower.conf.FlowerEngine;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.engine.runner.FlowRunner;
@@ -52,14 +51,6 @@ public class Flower implements FlowerEngine {
     for (Class<?> flowType : flowTypes) {
       flowConfigurationRepo.registerFlowType(flowType);
     }
-  }
-
-  public <T> void overrideFlowStateSerializer(final Class<T> flowType, StateSerializer<T> stateSerializer) {
-    //TODO: implement
-  }
-
-  public <T> void overrideEventProfileStateSerializer(final Class<T> eventProfileType, StateSerializer<T> stateSerializer) {
-    //TODO: implement
   }
 
   // TODO: Global function containers can't be generic, but global functions CAN be generic

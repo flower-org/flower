@@ -1,6 +1,5 @@
 package com.flower.conf;
 
-import javax.annotation.Nullable;
 import java.time.Duration;
 
 /**
@@ -32,6 +31,4 @@ public interface FlowExec<T> {
   String buildMermaidGraph(boolean addHeader, MermaidOptions options);
 
   Class<T> getFlowType();
-
-  @Nullable StateSerializer<T> getStateSerializer();
 }

@@ -5,9 +5,7 @@ import com.flower.conf.FlowFuture;
 import com.flower.conf.FlowId;
 import com.flower.conf.InternalFlowExec;
 import com.flower.conf.MermaidOptions;
-import com.flower.conf.StateSerializer;
 
-import javax.annotation.Nullable;
 import java.time.Duration;
 
 /**
@@ -70,17 +68,5 @@ public class DynamicFlowExec implements InternalFlowExec {
     @Override
     public Class getFlowType() {
         return void.class;
-    }
-
-    @Nullable
-    public StateSerializer getStateSerializer(Class<?> flowType) {
-        FlowExec flowExec = flowRunner.getFlowExec(flowType);
-        return flowExec.getStateSerializer();
-    }
-
-    @Nullable
-    @Override
-    public StateSerializer getStateSerializer() {
-        throw new UnsupportedOperationException("Method getStateSerializer() can't be implemented in DynamicFlowExec, use getStateSerializer(Class<?>)");
     }
 }
