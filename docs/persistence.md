@@ -1,0 +1,433 @@
+# Flower Persistence - Design
+
+Status: draft, nothing implemented yet. See also the "Persistence" section in [todo.txt](todo.txt).
+
+## Goals
+
+1. **Automatic persistence.** A Flow's state is persisted at well-defined points of execution (checkpoints),
+   without code in Step Functions. If the executor running it goes down, the Flow resumes from its last
+   checkpoint, on the same or on another executor.
+2. **Flow ownership.** At any time a persisted Flow is owned by at most one executor, and only the owner
+   can advance it.
+3. **Self-managing cluster.** Executors watch each other's records, evict executors that stopped
+   heartbeating, which frees their Flows, and pick up Flows that have no live owner.
+
+## Non-goals
+
+- Persistence in the core. The core only gets the minimal extension points (see [Core hooks](#core-hooks));
+  stores, leases, and eviction live in a separate module (e.g. `flower-persistence`), and Flows that don't
+  opt in behave exactly as today.
+- Exactly-once execution of Steps. Steps run at least once (see [Semantics](#execution-semantics)).
+- Mid-Step persistence: in-flight futures can't be persisted, a Step that was running when the executor
+  died runs again.
+- Cross-language execution, remote Flow creation, and moving a *running* Flow between live executors
+  (only orphaned Flows move).
+
+## Execution semantics
+
+### Resume points
+
+A Flow is saved, and resumed from, at points defined by `com.flower.persistence.ResumePoint`. **Each point
+is anchored to an Event** (`ResumePoint.eventType()`), and the Flow is saved once that Event is fully done:
+all its blocking Event Functions, of all EventProfiles, have completed. Resuming continues with what
+follows that Event in the Flow lifecycle (see [events.md](events.md)), so the Event itself never fires
+again.
+
+Note that the `BEFORE_STEP` / `AFTER_STEP` points follow the `BEFORE_STEP_ITERATION` /
+`AFTER_STEP_ITERATION` Events, not the `BEFORE_STEP` / `AFTER_STEP` Events: they're reached for every Step
+iteration. Below, "Saved after" and "Resume continues with" list Events.
+
+| `ResumePoint` | Saved after | Data, besides the [common fields](#checkpoint-data) | Resume continues with |
+|---|---|---|---|
+| `CREATED` | `BEFORE_FLOW` | - | `BEFORE_STEP` of the first Step → … |
+| `BEFORE_STEP` | `BEFORE_STEP_ITERATION` | `step`: the Step about to run | `BEFORE_EXEC`, then the Step Function (or Simple Step Function) of `step` |
+| `AFTER_STEP` | `AFTER_STEP_ITERATION` | `step`: the Step whose iteration is done; `nextStep`: the next Step, possibly `step` itself, null for a terminal Transition; `executeAt` | [`AFTER_STEP` of `step`] → the remaining delay → `BEFORE_STEP` of a different `nextStep` / `BEFORE_STEP_ITERATION` of the same Step / `AFTER_FLOW` if terminal |
+| `FINISHED` | `AFTER_FLOW` | - (the Flow's final state) | nothing: the Flow has finished |
+| `FAILED` | `FLOW_EXCEPTION` | `error` | nothing: the Flow has failed |
+
+```
+BEFORE_FLOW            [CREATED]
+BEFORE_STEP
+BEFORE_STEP_ITERATION  [BEFORE_STEP]  <----------------+
+BEFORE_EXEC                                            |
+  -- Step Function --                                  |
+AFTER_EXEC                                             |  same Step again
+BEFORE_TRANSIT                                         |  (after the delay)
+  -- Transit Function --                               |
+AFTER_TRANSIT                                          |
+AFTER_STEP_ITERATION   [AFTER_STEP]   -----------------+
+AFTER_STEP             (leaving the Step: a different Step, or terminal)
+  -- delay --
+BEFORE_STEP of the next Step ...  /  AFTER_FLOW [FINISHED]
+
+FLOW_EXCEPTION         [FAILED]   (anywhere)
+```
+
+Notes:
+
+- **Nothing is saved between a Step Function and its Transit Function.** The Transit Function may need the
+  Step's return value (`@InRet`) or exception (`@InRetOrException`), which isn't part of the Flow state and
+  can't be saved in general. A Flow that stops there resumes from its previous save and runs the Step again.
+- **Both Step points are reached for every iteration**, including a Step that transitions to itself.
+- **Resuming at `AFTER_STEP` may fire the `AFTER_STEP` Event**: it follows `AFTER_STEP_ITERATION`, and the
+  `AFTER_STEP` Event (which fires before the Transition delay, see [events.md](events.md)) comes after it
+  when the Flow leaves the Step. That's why the checkpoint holds both `step` (for the `AFTER_STEP` Event's
+  `@StepInfo`) and `nextStep`; `FlowCheckpoint.leavesStep()` tells whether the Event fires.
+- **`FINISHED` and `FAILED` are final**: they are the Flow's final record (its outcome, for `@FlowRepo`
+  lookups and parents waiting on child Flows), not something to resume. Final records are removed by a TTL
+  cleanup.
+- A Flow that stops before `BEFORE_FLOW` is done hasn't been saved, and is lost.
+
+#### Which points are saved
+
+| `ResumePoint` | Saved | Why |
+|---|---|---|
+| `CREATED` | always | the Flow survives a crash before its first Step completes |
+| `AFTER_STEP` | always | the main save: the iteration's outcome and the decided Transition, before the delay |
+| `BEFORE_STEP` | per policy | records that the delay is over |
+| `FINISHED`, `FAILED` | always | final records |
+
+#### Checkpoint data
+
+A checkpoint stores:
+
+| Field | Source |
+|---|---|
+| `flowId`, `parentFlowId` | `FlowerId` (`FlowerIdSerializer` already round-trips it) |
+| `flowTypeName` | `@FlowType(name)` |
+| `resumePoint` | `ResumePoint` |
+| `step` | `BEFORE_STEP`: the Step about to run; `AFTER_STEP`: the Step whose iteration is done |
+| `nextStep` | `AFTER_STEP` only: the next Step, possibly `step` itself; null for a terminal Transition |
+| `executeAt` | `AFTER_STEP` only: save time + `InternalTransition.getDelay()`, null - immediately |
+| `error` | `FAILED` only: the Flow's exception as text |
+| `flowState` | Flow state: its `@Persist` fields, each serialized with its `FieldSerializer` |
+| `eventProfileStates` | `Map<EventProfileName, fields>` for all EventProfiles with `@Persist` fields |
+| `version` | store bookkeeping: save sequence number, +1 on every write |
+
+These are implemented by `FlowCheckpoint` (see [Serialization](#serialization)), except `version` and other
+store bookkeeping, kept next to it.
+
+### Resume
+
+Resuming a checkpoint replays exactly what a live run would do next:
+
+1. Deserialize Flow state and EventProfile states. EventProfiles without `@Persist` fields get fresh
+   instances (same as `FlowCallContext.createFlow`).
+2. Create `FlowImpl` with the restored `FlowId` and states, positioned at `step`.
+3. Fire `FLOW_RESUMED` (new EventType), so profiles can re-create transient resources.
+4. Continue as listed for the checkpoint's `ResumePoint` in [Resume points](#resume-points). For
+   `AFTER_STEP` that's the `AFTER_STEP` Event if the Flow leaves `step`, the remaining delay
+   `max(0, executeAt - now)`, then `nextStep`.
+
+### At-least-once
+
+Everything between two checkpoints can run more than once: the Step iteration, its Event Functions, and
+any external side effects. So:
+
+- Steps with external side effects must be idempotent. The engine exposes a stable idempotency key,
+  `flowId + version` of the checkpoint the Step started from (e.g. a new `@CheckpointInfo` parameter), so
+  a Step can deduplicate calls to external systems;
+- fencing (below) prevents a zombie executor from *persisting* stale progress, but not from making
+  external calls before it notices it lost ownership.
+
+### Failures
+
+- A Step exception caught by a Transit Function (`@InRetOrException`) is a normal Transition, and is
+  checkpointed as usual.
+- A Flow failure is checkpointed as final `FAILED`; it's not retried by other executors.
+- **Losing ownership is not a Flow failure.** If a checkpoint write is rejected (see
+  [Fencing](#fencing)), the executor *abandons* the Flow: stops executing it, doesn't run `FLOW_EXCEPTION`
+  Event Functions, doesn't write a final record, and completes the local `FlowFuture` exceptionally with
+  `FlowAbandonedException`. The Flow continues on the new owner.
+
+### Restrictions on persistent Flows
+
+Validated by the persistence layer for `@Persistent` Flow types (see [Annotations](#annotations)):
+
+- the annotation rules below hold for the Flow type and every EventProfile attached to it;
+- no `@EventBus` parameters: `FlowEventBus` holds futures, which can't survive a restart;
+- the state must not hold futures or other live objects between Steps; this can't be fully validated, so
+  it's the serializer's responsibility to fail on them;
+- every executor that may pick the Flow up must run compatible code: Step names, state, and serializers.
+  Unknown `flowTypeName` / `step` on resume fails the resume, and the Flow is left orphaned and reported.
+  `@Persistent(version)` lets the layer detect records written by other code versions.
+
+## Annotations
+
+Persistence is configured with annotations of the persistence package (`com.flower.persistence`), placed
+next to Flower's own annotations. The engine doesn't know about them: the persistence layer reads them by
+reflection and validates them on its own, after `flower.initialize()`.
+
+```java
+@FlowType(firstStep = "PLACE_ORDER")
+@EventProfiles({Metrics.class})
+@Persistent
+class OrderFlow {
+  @State @Persist final String symbol;                              // saved as JSON (default)
+  @State @Persist(serializer = MoneySerializer.class) BigDecimal qty;
+  @State @Nullable QuoteCache cache;                                // not saved
+}
+
+@EventProfileContainer(name = "Metrics")
+@Persistent                                                         // no @Persist fields: fresh on resume
+class Metrics { ... }
+```
+
+- **`@Persistent(int version = 1, serializer = JsonStateSerializer.class)`** (`com.flower.persistence.anno`)
+  on a Flow or EventProfile type, `@Inherited`. Without it the type can't be persisted, and persisting it
+  throws. Every EventProfile attached to a `@Persistent` Flow (via `@EventProfiles` or as a default profile)
+  must be `@Persistent` too, even if it saves nothing. `serializer` is the type's `StateSerializer`, see
+  [Serialization](#serialization).
+- **`@Persist(serializer = ...)`** on a `@State` field: the field is saved, with the given `FieldSerializer`
+  (default: `JsonFieldSerializer`). `@Persist` on a field without `@State` is an error.
+- **Fields without `@Persist` are not saved.** After resume they hold whatever the type's no-arg
+  constructor sets, so they must be `@Nullable` or primitive. An EventProfile without `@Persist` fields is
+  simply re-created on resume.
+- **No-arg constructor.** The layer creates state objects itself and sets the saved fields by reflection,
+  so `@Persistent` types need a no-arg constructor (it may be private). EventProfiles already need one.
+- **Record keys:** `@FlowType(name)` / `@EventProfileContainer(name)` for types, `@State(name)` for fields,
+  so renaming Java classes and fields doesn't break saved records. Since records are keyed by field,
+  adding or removing fields needs no migration.
+- **Versions:** `version` is stored in each record, per Flow and per EventProfile. Migrations from one
+  version to the next rewrite a record's field map before objects are created; records with a newer
+  version than the code are rejected. Migrations aren't designed yet.
+
+### Serialization
+
+Serialization works with bytes, so any format can be used: JSON, protobuf, compression, encryption.
+
+| Interface (`com.flower.persistence`) | Configured by | Does | Default (`com.flower.persistence.json`) |
+|---|---|---|---|
+| `FieldSerializer` | `@Persist(serializer)` | one field value ↔ `byte[]`; deserializing gets the field's generic `Type` (e.g. `List<Order>`); never sees null | `JsonFieldSerializer`: Jackson, `java.time` as ISO-8601 strings |
+| `StateSerializer` | `@Persistent(serializer)` | `serializeState`: one state object's `StateRecord` (`StateRecordHeader` + `Map<fieldName, byte[]>`) ↔ `byte[]`; `serializeCheckpoint`: a Flow's `FlowCheckpoint` ↔ `byte[]` (only on Flow types) | `JsonStateSerializer`: JSON objects, see below |
+
+Both must be stateless (instances are shared) and have a no-arg constructor.
+
+`StateRecord` distinguishes a null field (key mapped to `null`) from a missing one (no key, e.g. a field
+added in a later version), which keeps its constructor value.
+
+`FlowCheckpoint` is a saved Flow: `flowId`, `resumePoint`, `step`, `nextStep`, `executeAt` (an `Instant`,
+since time passes while a checkpoint is stored), `error`, the Flow's `StateRecord`, and the EventProfile states by
+EventProfile name. Each EventProfile state is serialized by **that EventProfile's** `StateSerializer`
+first, and embedded in the checkpoint as bytes. It's created with a factory per `ResumePoint`
+(`created`, `beforeStep`, `afterStep`, `afterLastStep`, `finished`, `failed`). Ownership and
+other store bookkeeping are not part of it.
+
+`JsonStateSerializer` keeps states and checkpoints readable: bytes that are JSON (fields, EventProfile
+states) are embedded as JSON, other bytes are stored as base64. JSON is embedded only if writing it back
+reproduces the exact bytes, so deserializing always returns the original bytes:
+
+```json
+{"flowId":"...","resumePoint":"AFTER_STEP","step":"PLACE_ORDER","nextStep":"WAIT_FILL",
+ "executeAt":"2026-12-01T10:15:30Z",
+ "flowState":{"type":"OrderFlow","version":1,"fields":{
+   "symbol":{"json":"BTC-USDT"},
+   "key":{"base64":"AAEC/w=="},
+   "cache":null}},
+ "eventProfileStates":{
+   "Metrics":{"json":{"type":"Metrics","version":1,"fields":{"steps":{"json":5}}}},
+   "Audit":{"base64":"CQgH"}}}
+```
+
+Compression or encryption: wrap a `StateSerializer` (whole state) or a `FieldSerializer` (single field).
+
+These replace the old whole-object `StateSerializer` and the unused core stubs (`@SerializableState`,
+`serializer()` on `@FlowType` / `@EventProfileContainer`, `Flower.override*StateSerializer`,
+`FlowExec.getStateSerializer`), which were removed.
+
+## Core hooks
+
+> **Superseded, to be rewritten.** Later decisions changed the split described in this section and the next
+> one: the engine only provides **resume**, and saving is done outside the engine by a common
+> `PersistenceProfile` (an EventProfile in `com.flower.persistence`) at the [Resume points](#resume-points),
+> which are anchored to Events. There is no engine-side `FlowCheckpointer` (H2). What the engine still needs
+> for that, and how a failed save stops a Flow (H3), is open.
+
+Minimal changes to `flower` that the persistence module builds on. Everything else stays outside the core.
+
+| # | Hook | Current state |
+|---|---|---|
+| H1 | ~~State serializers~~: not a core hook, serialization belongs to the persistence layer | core stubs removed; see [Serialization](#serialization) |
+| H2 | Checkpoint hook: the engine builds a `FlowCheckpoint` at the points above and passes it to a `FlowCheckpointer` (see below), awaiting its future | none |
+| H3 | Abandon outcome: a checkpoint failure with `FlowAbandonedException` stops the Flow without `FLOW_EXCEPTION` events; `FlowRunner.activeFlows` cleaned up | FINALIZER failure fails the Flow |
+| H4 | `InternalFlowExec.resumeFlow(FlowCheckpoint)` + `EventType.FLOW_RESUMED` | none |
+| H5 | `runFlow(flow, startupDelay)` / `runChildFlow(..., delay)` | throw `UnsupportedOperationException` |
+| H6 | Deterministic child `FlowId`s and `FlowRepoPrm.getFlowFuture` fallback to the store (see [Child Flows](#child-flows)) | random ids, in-memory futures only |
+| H7 | `Flower.shutdown(graceful)`: stop starting new Step iterations, let running ones reach their checkpoint | none |
+
+### Why a checkpoint hook, and not an EventProfile
+
+The original idea (see the comments in `Concurrency.java`) was a persistence EventProfile with a `FINALIZER`
+Event Function, whose failure stops the Flow on this executor. It's close, but:
+
+- no existing EventType fires at the right boundary: `AFTER_TRANSIT` / `AFTER_STEP_ITERATION` fire before
+  the boundary, and EventProfile states changed after them would be missed;
+- the snapshot must include *all* EventProfile states after all their Event Functions ran; FINALIZERs have
+  no defined order (`//TODO: Priority / Order`), so another FINALIZER could run after the save;
+- a FINALIZER failure fails the Flow and runs `FLOW_EXCEPTION`, which is wrong for a lost lease (H3);
+- Event Functions are static and see only their parameters; it would need a new `FlowCheckpoint` parameter
+  anyway.
+
+So the engine calls an engine-level hook, registered once per `Flower`:
+
+```java
+public interface FlowCheckpointer {
+  /** Whether Flows of this type are persisted. Decided at initialize(). */
+  boolean isPersistent(Class<?> flowType);
+
+  /**
+   * Persist the checkpoint. The Flow waits for the returned future. Must not block the caller.
+   * Fails with FlowAbandonedException if this executor no longer owns the Flow.
+   */
+  CompletableFuture<Void> checkpoint(FlowCheckpoint checkpoint);
+}
+```
+
+It still fits the event model: the engine fires a new `EventType.CHECKPOINT` right before calling the
+hook, so EventProfiles can update their own state (e.g. counters) that gets included in the snapshot.
+
+## Store SPI
+
+Implemented by the persistence module, with an in-memory implementation for tests. All methods are async:
+Flower Functions must not block the scheduler (README, "Blocked thread detection"). All time comparisons
+use the **store's clock** (e.g. database `now()`), never the executors' clocks.
+
+```java
+public interface FlowStore {
+  // ---- Executors ----
+  /** Registers a new incarnation of the executor: epoch = previous epoch + 1, status ACTIVE. */
+  CompletableFuture<ExecutorRecord> register(String executorId, Duration leaseDuration);
+
+  /** Extends the lease. Fails (returns false) if this incarnation was evicted or superseded. */
+  CompletableFuture<Boolean> heartbeat(String executorId, long epoch);
+
+  CompletableFuture<List<ExecutorRecord>> listExecutors();
+
+  /** ACTIVE -> EVICTED if the record still has this epoch and its lease has expired by the store's clock. */
+  CompletableFuture<Boolean> evict(String executorId, long epoch, String evictedBy);
+
+  // ---- Flows ----
+  /** Inserts the Flow's first checkpoint (`CREATED`), owned by the caller. Fails if the FlowId exists. */
+  CompletableFuture<Void> create(FlowRecord record);
+
+  /** Conditional write: succeeds only if owner == (executorId, epoch) and version == expectedVersion. */
+  CompletableFuture<Boolean> checkpoint(Owner owner, long expectedVersion, FlowCheckpoint checkpoint);
+
+  CompletableFuture<Optional<FlowRecord>> get(FlowId flowId);
+
+  /**
+   * Atomically takes ownership of up to `limit` orphaned RUNNING Flows of the given types, with
+   * executeAt <= now + lookahead. A Flow is orphaned if it has no owner, or its owner's executor record
+   * is EVICTED or has a different epoch.
+   */
+  CompletableFuture<List<FlowRecord>> claimOrphans(Owner newOwner, Set<String> flowTypeNames, Duration lookahead, int limit);
+
+  /** Sets owner = null, conditional on the current owner. Used by graceful shutdown and parking. */
+  CompletableFuture<Boolean> release(Owner owner, FlowId flowId);
+}
+```
+
+Records:
+
+- `ExecutorRecord`: `executorId`, `epoch`, `status` (`ACTIVE` / `EVICTED`), `lastHeartbeat`,
+  `leaseDuration`, `evictedBy`, `flowTypeNames` it can run.
+- `FlowRecord`: the serialized `FlowCheckpoint` + `flowTypeName`, `ownerExecutorId`, `ownerEpoch`,
+  `flowTypeVersion`, `createdAt`, `updatedAt`.
+
+**The Flow type name must be stored outside the serialized checkpoint**, as its own column: decoding the
+checkpoint needs the Flow's `@Persistent(serializer)`, which is found by the Flow type, so the type can't
+come from inside the bytes. EventProfile states have the same need, already met: their names are the keys
+of `eventProfileStates`, outside their bytes.
+
+The repository has no database yet. Candidates for the first real implementation: JDBC (PostgreSQL /
+SQLite, conditional `UPDATE ... WHERE owner = ? AND owner_epoch = ? AND version = ?`), or a key-value
+store with compare-and-set.
+
+## Ownership
+
+- On start, an executor `register`s and gets an **epoch**: a fencing token, incremented on every
+  registration, including restarts with the same `executorId`.
+- A Flow is owned by `(ownerExecutorId, ownerEpoch)`. `runFlow` creates it owned by the caller;
+  `claimOrphans` transfers it.
+- Each owner keeps the last `version` it wrote, in memory, per Flow.
+
+### Fencing
+
+Every checkpoint is a conditional write on `(owner, epoch, version)`. A rejected write means another
+executor took the Flow over, so the local copy is stale: the executor abandons it (H3). This makes the
+store the single source of truth even if a "dead" executor is actually alive (GC pause, network
+partition).
+
+### Self-fencing
+
+Fencing only catches a zombie on its next checkpoint, which can be far away (long Steps, long delays).
+Additionally, if an executor can't heartbeat successfully for `leaseDuration - safetyMargin` (measured with
+its local monotonic clock, from the start of the last successful heartbeat), it assumes it's being evicted
+and abandons all its Flows. If a heartbeat returns `false`, it abandons them immediately, then
+`register`s again with a new epoch and starts fresh.
+
+## Watching, eviction, and pick-up
+
+Every executor runs the same loops, on a separate executor from Flower's scheduler:
+
+1. **Heartbeat**, every `heartbeatInterval` (e.g. `leaseDuration / 3`).
+2. **Watch**: every `watchInterval`, `listExecutors()`; for each `ACTIVE` executor whose lease expired by
+   the store's clock, `evict(executorId, epoch)`. Several executors may race to evict the same one;
+   the conditional update makes exactly one succeed, and the others are no-ops.
+3. **Pick-up**: every `pickupInterval` (with jitter), if below capacity,
+   `claimOrphans(me, myFlowTypes, lookahead, freeCapacity)`, and `resumeFlow` each claimed record.
+
+Notes:
+
+- Eviction is a single executor-record update. Its Flows aren't rewritten: they become orphaned because
+  their owner's record is `EVICTED`, or has a newer epoch after a restart. This makes eviction O(1), and
+  frees them atomically.
+- An executor restarting with the same `executorId` gets a new epoch, so its own previous Flows are
+  orphaned, and are picked up by any executor, including itself.
+- `claimOrphans` only takes Flows whose `executeAt` is within `lookahead`, so long-delayed Flows aren't
+  held in memory by whoever happened to claim them.
+- **Parking** (later): an owner can `release` a Flow waiting for a long delay instead of keeping a timer;
+  pick-up claims it again when it's due. This is the "delayed Transitions the persistence layer can take
+  over" item in `todo.txt`.
+- Load balancing is just "claim up to free capacity, with jitter"; running Flows aren't rebalanced.
+
+## Child Flows
+
+Today a parent waits for a child via an in-memory `CompletableFuture` (`FlowRunner.activeFlows` /
+`flowsCache`). After a restart:
+
+- if the parent re-runs the Step that started the child, it would start a duplicate child. Child
+  `FlowId`s therefore become deterministic: `parentFlowId + Step name + checkpoint version + ordinal of
+  the child within the Step iteration`. `runChildFlow` with an existing id attaches to the existing child
+  instead of creating a new one;
+- the child may be running on another executor: `FlowRepoPrm.getFlowFuture` falls back to the store, and
+  returns a future completed when the child's final record appears (the pick-up loop polls watched
+  FlowIds, or the store notifies);
+- the child's result is read from its final record and deserialized with the child's serializer.
+
+This is the most invasive part, and can be shipped last: until then, persistent Flows can't start or
+wait for child Flows (validated in `initialize()`).
+
+## Phases
+
+1. **Core hooks H2-H5**, with a test `FlowCheckpointer` that records checkpoints, and tests that resume
+   Flows from each recorded checkpoint and compare the outcome with an uninterrupted run.
+2. **Persistence module, single executor**: `FlowStore` SPI, in-memory store, ownership and fencing,
+   resume on restart.
+3. **Cluster**: heartbeats, watching, eviction, pick-up, self-fencing, graceful shutdown (H7).
+   Tests with several `Flower` instances sharing an in-memory store, killing executors, and simulating
+   pauses (zombie executors).
+4. **Real store** (JDBC).
+5. **Child Flows (H6)** and parking.
+
+## Open questions
+
+1. Checkpoint frequency: every Step iteration (simple, safest), only on Step change, or configurable per
+   Flow / Step (e.g. skip checkpoints for cheap, idempotent loops)?
+2. ~~Opt-in mechanism~~: decided, `@Persistent` / `@Persist` in the persistence package (see
+   [Annotations](#annotations)).
+3. Code upgrades: `@Persistent(version)` is stored in records; how migrations are written and when old
+   records are rejected is still open.
+4. What should a `FlowFuture` returned by `runFlow` do when the Flow is abandoned and continues elsewhere:
+   fail with `FlowAbandonedException` (proposed), or keep waiting for the final record in the store?
+5. Store backend for Poplavok: which database, if any, is acceptable to run alongside the bots?
