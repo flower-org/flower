@@ -167,6 +167,10 @@ flowchart TD
 Parameters of `NON_BLOCKING` and `BLOCKING` Event Functions are read when the Event fires, so they don't
 see EventProfile state updates made by `SYNCHRONIZED` / `FINALIZER` Event Functions of the same Event.
 
+`NON_BLOCKING` Event Functions aren't awaited, so they may overlap with later Events, finish in no
+particular order, and can even outlive the Flow. See
+[Choosing a concurrency](../README.md#choosing-a-concurrency) in the README.
+
 ## Parameters
 
 Event Functions are static, and get everything through parameters.

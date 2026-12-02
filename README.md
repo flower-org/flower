@@ -459,6 +459,33 @@ Notes:
 - Mutable objects passed as parameters (collections, atomics, etc.) bypass these rules, and their thread safety is the user's responsibility;
 - Exceptions marked as "ignored" above don't affect the Flow, but they're reported to the engine's `EventExceptionHandler` (see below).
 
+#### Choosing a concurrency
+
+`NON_BLOCKING` means fire and forget: the Flow doesn't wait for these Event Functions, so nothing orders them against 
+later Events. That's the deal you accept by choosing it:
+- they overlap with later Events: `NON_BLOCKING` Event Functions of Step 1 can still be running while those of 
+Step 2 fire, and the same Event Function can run concurrently with itself (e.g. `AFTER_STEP_ITERATION` of a fast-looping Step);
+- they finish in no particular order;
+- nothing limits them: if a Step loops faster than its `NON_BLOCKING` Event Function finishes, calls pile up on the scheduler;
+- they can outlive the Flow: still running after the Flow's future completes, or after the Flow was saved and continued elsewhere;
+- mutable objects they read (e.g. a `HashMap` in Flow state that the Flow keeps changing) can change under them: 
+iterating may throw `ConcurrentModificationException` or, worse, silently see inconsistent data.
+
+If that's not what you want, don't use `NON_BLOCKING`:
+
+| Need | Use |
+|---|---|
+| fast, observation-only (logging, metrics), order doesn't matter | `NON_BLOCKING` |
+| done before the Flow moves on | `BLOCKING` |
+| plus sequential within the EventProfile, can update the EventProfile's own state (not the Flow's) | `SYNCHRONIZED` |
+| plus runs last, and its failure fails the Flow | `FINALIZER` |
+
+Note that `BLOCKING` Event Functions of the same Event still run in parallel with each other, so two of them touching 
+the same mutable object can still race. `SYNCHRONIZED` Event Functions run one after another only within one 
+EventProfile: those of different EventProfiles run in parallel, so they don't help if two EventProfiles share a mutable 
+object.
+Only `FINALIZER` Event Functions run one after another across all EventProfiles.
+
 ### Event Function exceptions
 
 Exceptions raised by `NON_BLOCKING`, `BLOCKING` and `SYNCHRONIZED` Event Functions don't affect the Flow, but they're reported to the Flower engine's `EventExceptionHandler`, together with context: Flow info, `EventType`, EventProfile, Event Function name and its concurrency (`EventFunctionFailure`). `FINALIZER` exceptions fail the Flow instead, and aren't reported to the handler.
