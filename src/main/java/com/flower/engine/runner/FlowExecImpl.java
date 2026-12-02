@@ -554,23 +554,11 @@ public class FlowExecImpl<T> implements InternalFlowExec<T> {
 
                 // 1. Check final state in the form of transition to Terminal step
                 if (transition.isTerminal()) {
-                  if (transition.getDelay() != null) {
-                    Duration delay = transition.getDelay();
-
-                    // Flow finished after a delay
-                    FuturesTool.assignSettableFuture(
-                        FutureCombiner.delayExecutionAsync(
-                            scheduler,
-                            delay.toNanos(),
-                            TimeUnit.NANOSECONDS,
-                            () -> runEventsForLastStep(flowInstance)),
-                        settableFuture,
-                        scheduler);
-                  } else {
-                    // Flow finished
-                    FuturesTool.assignSettableFuture(
-                        runEventsForLastStep(flowInstance), settableFuture, scheduler);
-                  }
+                  // Flow finished: AFTER_STEP of the last Step, then the Transition delay, if any
+                  FuturesTool.assignSettableFuture(
+                      thenDelay(runEventsForLastStep(flowInstance), transition.getDelay()),
+                      settableFuture,
+                      scheduler);
                 } else {
                   transitionToNextStep0(flowInstance, transition, settableFuture);
                 }
@@ -583,57 +571,68 @@ public class FlowExecImpl<T> implements InternalFlowExec<T> {
             scheduler);
   }
 
+  /**
+   * The Flow leaves the current Step when the next Step is different: AFTER_STEP fires right away, before
+   * the Transition delay. BEFORE_STEP of the next Step fires after the delay, when the Flow enters it.
+   */
   void transitionToNextStep0(
       FlowImpl<T> flowInstance, InternalTransition transition, CompletableFuture<T> settableFuture) {
-    if (transition.getDelay() != null) {
-      Duration delay = transition.getDelay();
-      CompletableFuture<Void> delayedStep =
-          FutureCombiner.delayExecution(
-              scheduler,
-              delay.toNanos(),
-              TimeUnit.NANOSECONDS,
-              () -> {
-                runNextStep(
-                    flowInstance,
-                    Preconditions.checkNotNull(transition.getStepName()),
-                    settableFuture);
-                return null;
-              });
-      // If the delayed step couldn't be started (scheduler rejection, exception in runNextStep),
-      // fail the flow instead of leaving it hanging.
-      CompletableFuture<?> unused =
-          delayedStep.whenComplete(
-              (v, t) -> {
-                if (t != null) {
-                  settableFuture.completeExceptionally(FuturesTool.unwrap(t));
-                }
-              });
-    } else {
-      runNextStep(
-          flowInstance, Preconditions.checkNotNull(transition.getStepName()), settableFuture);
+    String nextStepName = Preconditions.checkNotNull(transition.getStepName());
+    boolean stepChanges = !flowInstance.getCurrentStep().equals(nextStepName);
+    Duration delay = transition.getDelay();
+
+    if (!stepChanges && delay == null) {
+      runNextStep(flowInstance, nextStepName, false, settableFuture);
+      return;
     }
+
+    CompletableFuture<Void> afterStep =
+        stepChanges
+            ? flowCallContext.runEvents(EventType.AFTER_STEP, flowInstance, flowInstance, null, null)
+            : CompletableFuture.completedFuture(null);
+    CompletableFuture<Void> nextStepStarted =
+        FuturesTool.transform(
+            thenDelay(afterStep, delay),
+            void_ -> {
+              runNextStep(flowInstance, nextStepName, stepChanges, settableFuture);
+              return null;
+            },
+            scheduler);
+    // If AFTER_STEP failed, or the next step couldn't be started (scheduler rejection, exception in
+    // runNextStep), fail the flow instead of leaving it hanging.
+    CompletableFuture<?> unused =
+        nextStepStarted.whenComplete(
+            (v, t) -> {
+              if (t != null) {
+                settableFuture.completeExceptionally(FuturesTool.unwrap(t));
+              }
+            });
+  }
+
+  /** Completes with the result of {@code future} once {@code delay}, if any, has passed after it. */
+  <R> CompletableFuture<R> thenDelay(CompletableFuture<R> future, @Nullable Duration delay) {
+    if (delay == null) {
+      return future;
+    }
+    return FuturesTool.transformAsync(
+        future,
+        result -> FutureCombiner.delayExecution(scheduler, delay.toNanos(), TimeUnit.NANOSECONDS, () -> result),
+        scheduler);
   }
 
   void runNextStep(
-      FlowImpl<T> flowInstance, String nextStepName, CompletableFuture<T> settableFuture) {
-    String currentStepName = flowInstance.getCurrentStep();
-
+      FlowImpl<T> flowInstance,
+      String nextStepName,
+      boolean stepChanges,
+      CompletableFuture<T> settableFuture) {
     CompletableFuture<InternalTransition> stepCallFuture;
-    // Step changed
-    if (!currentStepName.equals(nextStepName)) {
+    if (stepChanges) {
+      // TODO: some duplication here?
+      flowInstance.setCurrentStep(nextStepName);
+      StepInfoPrm stepInfo = flowCallContext.getStep(nextStepName).getStepInfo();
+      flowInstance.setStepInfo(stepInfo);
       CompletableFuture<Void> beforeStep =
-          FuturesTool.transformAsync(
-              flowCallContext.runEvents(
-                  EventType.AFTER_STEP, flowInstance, flowInstance, null, null),
-              void_ -> {
-                // TODO: some duplication here?
-                flowInstance.setCurrentStep(nextStepName);
-                StepInfoPrm stepInfo = flowCallContext.getStep(nextStepName).getStepInfo();
-                flowInstance.setStepInfo(stepInfo);
-                return flowCallContext.runEvents(
-                    EventType.BEFORE_STEP, flowInstance, flowInstance, null, null);
-              },
-              scheduler);
+          flowCallContext.runEvents(EventType.BEFORE_STEP, flowInstance, flowInstance, null, null);
       stepCallFuture =
           FuturesTool.transformAsync(
               beforeStep, void_ -> flowCallContext.runStep(flowInstance, nextStepName), scheduler);

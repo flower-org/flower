@@ -22,17 +22,18 @@ flowchart TD
     BS1 --> iter[[Step iteration<br/>see below]]
     iter --> terminal{Terminal<br/>Transition?}
 
-    terminal -- no --> delay1[Wait for Transition delay, if any]
-    delay1 --> same{next Step ==<br/>currentStep?}
-    same -- "yes: next iteration<br/>of the same Step" --> iter
+    terminal -- no --> same{next Step ==<br/>currentStep?}
+    same -- "yes: next iteration<br/>of the same Step" --> delay0[Wait for Transition delay, if any]
+    delay0 --> iter
     same -- no --> AS1{{AFTER_STEP<br/>of the previous Step}}
-    AS1 --> setNext[currentStep = next Step]
+    AS1 --> delay1[Wait for Transition delay, if any]
+    delay1 --> setNext[currentStep = next Step]
     setNext --> BS2{{BEFORE_STEP<br/>of the next Step}}
     BS2 --> iter
 
-    terminal -- yes --> delay2[Wait for Transition delay, if any]
-    delay2 --> AS2{{AFTER_STEP<br/>of the last Step}}
-    AS2 --> clear1[stepInfo = null]
+    terminal -- yes --> AS2{{AFTER_STEP<br/>of the last Step}}
+    AS2 --> delay2[Wait for Transition delay, if any]
+    delay2 --> clear1[stepInfo = null]
     clear1 --> AF{{AFTER_FLOW}}
   end
 
@@ -48,8 +49,10 @@ flowchart TD
 
 Notes:
 
-- `AFTER_STEP` of a Step fires only when the Flow moves to a different Step, or finishes, and only *after*
-  the Transition delay. Transitions to the same Step only repeat the [Step iteration](#step-iteration).
+- `AFTER_STEP` of a Step fires only when the Flow moves to a different Step, or finishes. It fires as soon
+  as the Transition is decided, *before* the Transition delay: the Step is done, and the delay belongs to
+  the Transition. `BEFORE_STEP` of the next Step fires after the delay, when the Flow enters it.
+  Transitions to the same Step only repeat the [Step iteration](#step-iteration), after the delay.
 - `AFTER_STEP` and `AFTER_STEP_ITERATION` don't fire if the Flow fails: the Flow goes straight to
   `FLOW_EXCEPTION`.
 - A failing `AFTER_FLOW` FINALIZER fails the Flow, which then runs `FLOW_EXCEPTION`. A failing
@@ -244,7 +247,7 @@ public class StepTimerProfile {
 | `BEFORE_TRANSIT` | before the Transit Function (Simple Step: after the Function) | yes | | |
 | `AFTER_TRANSIT` | after the Transition is decided | yes | yes | |
 | `AFTER_STEP_ITERATION` | after each iteration of a Step | yes | | |
-| `AFTER_STEP` | when the Flow leaves a Step: after the delay, before the next Step's `BEFORE_STEP`, or before `AFTER_FLOW` | yes | | |
+| `AFTER_STEP` | when the Flow leaves a Step: right after its last iteration, before the Transition delay | yes | | |
 | `AFTER_FLOW` | once, after the last Step | | | |
 | `FLOW_EXCEPTION` | once, if the Flow fails (incl. a failing `AFTER_FLOW` FINALIZER) | | | yes |
 
