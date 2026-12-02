@@ -419,6 +419,7 @@ Global Functions present the possibility to reuse the code fully by means of Flo
 
 Event Profiles allow to run additional logic - logging, metrics, persistence, etc. - at well-defined points of Flow execution, without mixing it into Flow logic.
 An Event Profile is a class annotated with `@EventProfileContainer`, registered with `flower.registerEventProfile(...)` and bound to a Flow with `@EventProfiles({...})`. Its static methods annotated with `@EventFunction(types = {...})` are called on the following `EventType`s: `BEFORE_FLOW`, `BEFORE_STEP`, `BEFORE_STEP_ITERATION`, `BEFORE_EXEC`, `AFTER_EXEC`, `BEFORE_TRANSIT`, `AFTER_TRANSIT`, `AFTER_STEP_ITERATION`, `AFTER_STEP`, `AFTER_FLOW`, `FLOW_EXCEPTION`.
+See [docs/events.md](docs/events.md) for diagrams of when each Event fires relative to engine actions.
 
      1 |  @EventProfileContainer(name = "Metrics")
      2 |  public class MetricsProfile {
