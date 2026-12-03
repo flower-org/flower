@@ -26,11 +26,11 @@ Open
 
 Persistence (as an extension, never in the core) - design: persistence.md
 - Core extension points still missing:
-    - resuming a Flow at a given Step with restored state;
     - delayed Transitions / timers that the persistence layer can take over;
     - re-attaching child Flows after restore by FlowId instead of in-memory futures.
-- Already there: FINALIZER Events as checkpoints, explicit state changed only via declared parameters, FlowIds,
-    @FlowRepo lookups by id, pluggable scheduler.
+- Already there: starting a Flow right after any Event (FlowResumer / FlowResume), FINALIZER Events as
+    checkpoints, explicit state changed only via declared parameters, FlowIds, @FlowRepo lookups by id,
+    pluggable scheduler.
 
 Later / maybe
 - Cross-server child Flows; remote Flow creation.
