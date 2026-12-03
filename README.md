@@ -271,7 +271,7 @@ Parameters `@InRet` and `@InRetOrException` can only be used in `@TransitFunctio
 - **@Exec**: Injects Flower's own Executor (the Flow scheduler), e.g. to move execution back to a Flower thread. Can be used in any Function.
 The corresponding function parameter must be of type `java.util.concurrent.Executor`.
 
-- **@EventBus**: Injects the `FlowEventBus` of the current Flow instance. Each Flow instance has its own bus, shared by all its Step and Transit Functions for the whole lifetime of the Flow: e.g. one Step can `register(...)` futures and a later Step can wait for the first of them to fire with `next()`. The bus is only created for Flow types that use `@EventBus`.
+- **@EventBus**: Injects the `FlowEventBus` of the current Flow instance. Each Flow instance has its own bus, shared by all its Step and Transit Functions for the whole lifetime of the Flow: e.g. one Step can `register(...)` futures and a later Step can wait for the first of them to fire with `next()`, or with `next(Duration timeout)`, which completes with an empty `Optional` if none fires in time (the timeout runs on Flower's scheduler; a future that fires later is delivered by the next call). The bus is only created for Flow types that use `@EventBus`.
 Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
 The corresponding function parameter must be of type `com.flower.eventbus.FlowEventBus`.
 

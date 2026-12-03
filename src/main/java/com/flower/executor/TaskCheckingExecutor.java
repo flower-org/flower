@@ -74,11 +74,13 @@ public class TaskCheckingExecutor extends ScheduledThreadPoolExecutor {
 
     protected TaskCheckingExecutor(int corePoolSize, TaskChecker checker) {
         super(corePoolSize, new TaskCheckingThreadFactory(checker));
+        setRemoveOnCancelPolicy(true);
         this.checker = checker;
     }
 
     protected TaskCheckingExecutor(int corePoolSize, RejectedExecutionHandler handler, TaskChecker checker) {
         super(corePoolSize, new TaskCheckingThreadFactory(checker), handler);
+        setRemoveOnCancelPolicy(true);
         this.checker = checker;
     }
 

@@ -26,6 +26,11 @@ public class Flower implements FlowerEngine {
   private final FlowConfigurationRepo flowConfigurationRepo;
   private final FlowRunner flowRunner;
 
+  /**
+   * Creates an engine backed by {@code scheduler}. Enable remove-on-cancel on a custom
+   * {@link java.util.concurrent.ScheduledThreadPoolExecutor} so cancelled {@link
+   * com.flower.eventbus.FlowEventBus#next(java.time.Duration)} timeouts are purged immediately.
+   */
   public Flower(ScheduledExecutorService scheduler) {
     this.scheduler = scheduler;
     flowConfigurationRepo = new FlowConfigurationRepo();

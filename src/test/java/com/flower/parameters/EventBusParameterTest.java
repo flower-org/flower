@@ -1,5 +1,6 @@
 package com.flower.parameters;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNotSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -27,10 +28,16 @@ import com.flower.conf.OutPrm;
 import com.flower.conf.Transition;
 import com.flower.engine.Flower;
 import com.flower.eventbus.FlowEventBus;
+import com.flower.executor.TaskCheckingExecutor;
+import com.flower.executor.TaskCheckingThread;
+import java.time.Duration;
+import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.Timeout;
 
+@Timeout(value = 10, unit = TimeUnit.SECONDS)
 public class EventBusParameterTest {
   static <T> T run(Flower flower, Class<T> flowType, T flow) throws Exception {
     return flower.getFlowExec(flowType).runFlow(flow).getFuture().get(10, TimeUnit.SECONDS);
@@ -142,6 +149,63 @@ public class EventBusParameterTest {
     } finally {
       flower.shutdownScheduler();
     }
+  }
+
+  @Test
+  void nextWithTimeoutRunsOnFlowsSchedulerAndPurgesCancelledTimers() throws Exception {
+    TaskCheckingExecutor scheduler = TaskCheckingExecutor.builder().corePoolSize(1).build();
+    Flower flower = new Flower(scheduler);
+    flower.registerFlow(EB_TimeoutFlow.class);
+    flower.initialize();
+    try {
+      EB_TimeoutFlow result = run(flower, EB_TimeoutFlow.class, new EB_TimeoutFlow());
+
+      assertTrue(result.timedOutEmpty);
+      assertTrue(result.timedOutOnFlowerThread);
+      assertTrue(result.deliveredBeforeTimeout);
+      assertEquals(0, scheduler.getQueue().size());
+    } finally {
+      flower.shutdownScheduler();
+    }
+  }
+}
+
+@FlowType(name = "Test", firstStep = "waitForTimeout")
+class EB_TimeoutFlow {
+  @State Boolean timedOutEmpty;
+  @State Boolean timedOutOnFlowerThread;
+  @State Boolean deliveredBeforeTimeout;
+
+  @SimpleStepFunction
+  static CompletableFuture<Transition> waitForTimeout(
+      @EventBus FlowEventBus bus,
+      @Out OutPrm<Boolean> timedOutEmpty,
+      @Out OutPrm<Boolean> timedOutOnFlowerThread,
+      @StepRef Transition waitWithDelivery) {
+    return bus.next(Duration.ofMillis(25))
+        .thenApply(
+            fired -> {
+              timedOutEmpty.setOutValue(fired.isEmpty());
+              timedOutOnFlowerThread.setOutValue(
+                  Thread.currentThread() instanceof TaskCheckingThread);
+              return waitWithDelivery;
+            });
+  }
+
+  @SimpleStepFunction
+  static CompletableFuture<Transition> waitWithDelivery(
+      @EventBus FlowEventBus bus,
+      @Out OutPrm<Boolean> deliveredBeforeTimeout,
+      @Terminal Transition end) {
+    CompletableFuture<String> event = new CompletableFuture<>();
+    bus.register(event);
+    CompletableFuture<Optional<CompletableFuture<?>>> wait = bus.next(Duration.ofSeconds(60));
+    event.complete("arrived");
+    return wait.thenApply(
+        fired -> {
+          deliveredBeforeTimeout.setOutValue(fired.orElse(null) == event);
+          return end;
+        });
   }
 }
 

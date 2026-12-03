@@ -116,7 +116,7 @@ public class FlowCallContext implements EventRunner {
         currentStep,
         flowState,
         eventProfileStates,
-        usesEventBus ? new FlowEventBus() : null);
+        usesEventBus ? new FlowEventBus(scheduler) : null);
   }
 
   static Object newEventProfileState(Class<?> eventProfileContainerType)
