@@ -498,6 +498,43 @@ By default (`EventExceptionHandler.LOGGING`) failures are logged at `WARNING` vi
 The handler is called on a Flower scheduler thread, so it should be fast and non-blocking. If the handler itself throws, its exception (with the original one attached as suppressed) is logged to `com.flower.events`, and otherwise ignored: it never affects the Flow or the remaining Event Functions.
 
 
+## Resuming a Flow from an Event boundary
+
+A Flow can be put together by hand and started right after any Event, e.g. to debug a Step from a given state, or to resume a saved Flow. "After" is exclusive: that Event's Event Functions don't run, for any EventProfile; everything that follows it runs as in a normal run, including `AFTER_FLOW` / `FLOW_EXCEPTION`.
+
+     1 |  FlowFuture<OrderFlow> future = flower.getFlowResumer(OrderFlow.class).resume(
+     2 |      FlowResume.after(EventType.AFTER_STEP_ITERATION, orderFlowState)
+     3 |          .step("PLACE_ORDER")                          // the current Step
+     4 |          .nextStep("WAIT_FILL", Duration.ofSeconds(5)) // its decided Transition, with the remaining delay
+     5 |          .eventProfileState(metricsState)              // optional; other EventProfiles get fresh instances
+     6 |          .flowId(flowId)                               // optional; default: a new FlowId
+     7 |          .build());
+
+All `EventType`s are supported. Besides the state, each needs exactly the data to continue from there:
+
+| After | Needs | Runs next |
+|---|---|---|
+| `BEFORE_FLOW` | - | `BEFORE_STEP` of the first Step |
+| `BEFORE_STEP`, `BEFORE_STEP_ITERATION`, `BEFORE_EXEC` | `step` | the next Event of that Step, or its Step Function |
+| `AFTER_EXEC`, `BEFORE_TRANSIT` | `step`; the Step Function's result: `stepReturnValue` (default null) or `stepException` (only if the Transit Function catches it). For a Simple Step: its Transition (`nextStep` / `terminal`) instead | `BEFORE_TRANSIT` / the Transit Function |
+| `AFTER_TRANSIT`, `AFTER_STEP_ITERATION` | `step`; Transition | `AFTER_STEP_ITERATION` / [`AFTER_STEP`], delay, next Step or `AFTER_FLOW` |
+| `AFTER_STEP` | `step`; a Transition that leaves the Step | delay, then `BEFORE_STEP` of the next Step, or `AFTER_FLOW` |
+| `AFTER_FLOW` | - | nothing: the Flow completes with the given state |
+| `FLOW_EXCEPTION` | `flowException` | nothing: the Flow fails with it |
+
+`resume(...)` throws `IllegalArgumentException` if the data doesn't fit the Flow type and the Event: an unknown Step, missing or extra data, a step exception for a Transit Function that doesn't catch exceptions, an EventProfile not attached to the Flow, or a FlowId that is already running. See `FlowResume` for details.
+
+### Uses
+
+- **Persist / resume.** The building block for Flow persistence: a saved Flow (its state, EventProfile states, current Step and decided Transition) is resumed from the Event it was saved after, after a restart or on another executor. Flower only resumes; saving, storage and ownership live outside the engine (see [docs/persistence.md](docs/persistence.md)).
+- **Manual intervention.** An operator can take a stuck or failed Flow, fix its state, and continue it from a chosen point: re-run a Step (resume after `BEFORE_EXEC`), skip a Step or force a different path (resume after `AFTER_STEP` with another `nextStep`), continue after work done by hand outside the system, or end the Flow (resume after `AFTER_STEP` with `terminal()`).
+- **Debugging.** Reproduce a problem from the state it happened in, starting right before the failing Step or Transit Function, without running the Steps before it (and their calls to external systems).
+- **Testing.** Test a single Step, Transit Function or Event Function from a crafted state, including states that are hard to reach by running the Flow from the start, e.g. a given iteration of a loop, or a caught step exception (resume after `AFTER_EXEC` with `stepException`).
+- **Upgrades and migrations.** Move a running Flow to a new version of the code, or to another engine, by recreating it there at the point it reached.
+
+Keep in mind that Flower trusts the given data beyond the checks above. The state must be consistent with the point you resume from, and nothing that comes before that point runs: its side effects don't happen, and its state updates are whatever the given state says. When resuming re-runs a Step that already ran, its side effects happen again, so such Steps should be idempotent.
+
+
 ## Startup validation and Step references
 
 Steps and Transit Functions are referenced by name, as strings: `@FlowType(firstStep = "...")`, `@StepFunction(transit = "...")`, and `@StepRef` step names (the parameter name by default). All such references, as well as parameter types, state field initialization along execution paths, etc., are validated in `flower.initialize()`, so a broken reference fails at startup, not in the middle of a Flow.
