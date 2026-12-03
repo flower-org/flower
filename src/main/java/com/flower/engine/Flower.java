@@ -2,6 +2,8 @@ package com.flower.engine;
 
 import com.flower.conf.EventExceptionHandler;
 import com.flower.conf.FlowExec;
+import com.flower.conf.FlowResume;
+import com.flower.conf.FlowResumer;
 import com.flower.conf.FlowerEngine;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.engine.runner.FlowRunner;
@@ -93,6 +95,14 @@ public class Flower implements FlowerEngine {
   @Override
   public <T> FlowExec<T> getFlowExec(Class<T> flowType) {
     return flowRunner.getFlowExec(flowType);
+  }
+
+  /**
+   * Starts Flows of {@code flowType} at a given point of their execution, e.g. to debug a Flow from a
+   * hand-made state. See {@link FlowResume}.
+   */
+  public <T> FlowResumer<T> getFlowResumer(Class<T> flowType) {
+    return flowRunner.getFlowResumer(flowType);
   }
 
   public void shutdownScheduler() {

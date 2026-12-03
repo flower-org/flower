@@ -76,6 +76,7 @@ public class StepContext implements StepCallContext {
   CompletableFuture<?> invokeStepFunction(
       FlowId flowId,
       StateAccess stateAccess,
+      boolean fireBeforeExec,
       EventRunner eventRunner,
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
@@ -84,10 +85,14 @@ public class StepContext implements StepCallContext {
     FunctionCallState stepCallState =
         FunctionCallState.forStep(flowId, stateAccess, stepReturnValueToFlowParameterName, eventBus);
 
+    CompletableFuture<Void> beforeExec =
+        fireBeforeExec
+            ? eventRunner.runEvents(
+                EventType.BEFORE_EXEC, eventContext, eventParametersProvider, null, null)
+            : CompletableFuture.completedFuture(null);
     CompletableFuture<Object> stepResult =
         FuturesTool.transformAsync(
-            eventRunner.runEvents(
-                EventType.BEFORE_EXEC, eventContext, eventParametersProvider, null, null),
+            beforeExec,
             void_ ->
                 FuturesTool.callAsync(
                     () -> FunctionCallUtil.invokeStepFunction(stepCallState, stepFunctionCall)),
@@ -105,7 +110,8 @@ public class StepContext implements StepCallContext {
 
   CompletableFuture<InternalTransition> invokeTransitFunction(
       StateAccess stateAccess,
-      Object stepFunctionReturnValue,
+      @Nullable Object stepFunctionReturnValue,
+      boolean fireBeforeTransit,
       EventRunner eventRunner,
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
@@ -114,10 +120,14 @@ public class StepContext implements StepCallContext {
     FunctionCallState callState =
         FunctionCallState.forTransit(stateAccess, stepFunctionReturnValue, eventBus);
 
+    CompletableFuture<Void> beforeTransit =
+        fireBeforeTransit
+            ? eventRunner.runEvents(
+                EventType.BEFORE_TRANSIT, eventContext, eventParametersProvider, null, null)
+            : CompletableFuture.completedFuture(null);
     CompletableFuture<InternalTransition> transitResult =
         FuturesTool.transformAsync(
-            eventRunner.runEvents(
-                EventType.BEFORE_TRANSIT, eventContext, eventParametersProvider, null, null),
+            beforeTransit,
             void_ ->
                 FuturesTool.callAsync(
                     () -> FunctionCallUtil.invokeTransitFunction(callState, transitFunctionCall)),
@@ -140,6 +150,8 @@ public class StepContext implements StepCallContext {
   CompletableFuture<InternalTransition> invokeTransitFunctionOnException(
       StateAccess stateAccess,
       Throwable t,
+      boolean fireAfterExec,
+      boolean fireBeforeTransit,
       EventRunner eventRunner,
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
@@ -149,13 +161,19 @@ public class StepContext implements StepCallContext {
       FunctionCallState callState =
           FunctionCallState.forTransitOnException(stateAccess, t, eventBus);
 
+      CompletableFuture<Void> afterExec =
+          fireAfterExec
+              ? eventRunner.runEvents(
+                  EventType.AFTER_EXEC, eventContext, eventParametersProvider, null, null)
+              : CompletableFuture.completedFuture(null);
       CompletableFuture<Void> beforeTransit =
           FuturesTool.transformAsync(
-              eventRunner.runEvents(
-                  EventType.AFTER_EXEC, eventContext, eventParametersProvider, null, null),
+              afterExec,
               void_ ->
-                  eventRunner.runEvents(
-                      EventType.BEFORE_TRANSIT, eventContext, eventParametersProvider, null, null),
+                  fireBeforeTransit
+                      ? eventRunner.runEvents(
+                          EventType.BEFORE_TRANSIT, eventContext, eventParametersProvider, null, null)
+                      : CompletableFuture.completedFuture(null),
               functionExecutor);
       CompletableFuture<InternalTransition> transitResult =
           FuturesTool.transformAsync(
@@ -229,26 +247,48 @@ public class StepContext implements StepCallContext {
   public CompletableFuture<InternalTransition> call(
       FlowId flowId,
       Object flowState,
+      StepStart start,
       EventRunner eventRunner,
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
       @Nullable FlowEventBus eventBus,
       Executor functionExecutor) {
     final ObjectStateAccess stateAccess = new ObjectStateAccess(flowState, flowStateAccessConfig);
+    EventType after = start.after();
+
+    // Started after the Step Function: straight to the Transit Function, with the given result
+    if (after == EventType.AFTER_EXEC || after == EventType.BEFORE_TRANSIT) {
+      boolean fireBeforeTransit = after == EventType.AFTER_EXEC;
+      Throwable stepException = start.exception();
+      if (stepException != null) {
+        return invokeTransitFunctionOnException(
+            stateAccess, stepException, false, fireBeforeTransit, eventRunner, eventContext,
+            eventParametersProvider, eventBus, functionExecutor);
+      }
+      return invokeTransitFunction(
+          stateAccess, start.returnValue(), fireBeforeTransit, eventRunner, eventContext,
+          eventParametersProvider, eventBus, functionExecutor);
+    }
+    if (after != null && after != EventType.BEFORE_EXEC) {
+      throw new IllegalStateException("A Step iteration can't start after " + after + " here");
+    }
+    boolean fireBeforeExec = after == null;
 
     // 1) Call executor - step function
     CompletableFuture<RetValAndTransition> retValAndTransitionFuture =
         FuturesTool.catchingAsync(
             FuturesTool.transform(
                 invokeStepFunction(
-                    flowId, stateAccess, eventRunner, eventContext, eventParametersProvider, eventBus, functionExecutor),
+                    flowId, stateAccess, fireBeforeExec, eventRunner, eventContext, eventParametersProvider,
+                    eventBus, functionExecutor),
                 stepFunctionReturnValue -> new RetValAndTransition(stepFunctionReturnValue, false),
                 functionExecutor),
             Throwable.class,
             t ->
                 FuturesTool.transform(
                     invokeTransitFunctionOnException(
-                        stateAccess, t, eventRunner, eventContext, eventParametersProvider, eventBus, functionExecutor),
+                        stateAccess, t, true, true, eventRunner, eventContext, eventParametersProvider,
+                        eventBus, functionExecutor),
                     transition -> new RetValAndTransition(transition, true),
                     functionExecutor),
             functionExecutor);
@@ -262,6 +302,7 @@ public class StepContext implements StepCallContext {
             return invokeTransitFunction(
                 stateAccess,
                 retValAndTransition.value,
+                true,
                 eventRunner,
                 eventContext,
                 eventParametersProvider,
@@ -270,6 +311,11 @@ public class StepContext implements StepCallContext {
           }
         },
         functionExecutor);
+  }
+
+  @Override
+  public boolean catchesStepExceptions() {
+    return isTransitionerCatching;
   }
 
   @Override

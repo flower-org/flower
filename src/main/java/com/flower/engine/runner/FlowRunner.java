@@ -4,6 +4,7 @@ import com.flower.conf.FactoryOfFlowTypeFactories;
 import com.flower.conf.FlowExec;
 import com.flower.conf.FlowExecCallback;
 import com.flower.conf.FlowId;
+import com.flower.conf.FlowResumer;
 import com.flower.conf.InternalFlowExec;
 import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
@@ -158,6 +159,13 @@ public class FlowRunner implements FlowExecCallback {
           String.format("Registered FlowExec not found for Flow class [%s].", flowStateClass));
 
     return flowExec;
+  }
+
+  /** Returns the FlowResumer of a registered Flow type; throws IllegalStateException if it isn't registered. */
+  @SuppressWarnings("unchecked")
+  public <T> FlowResumer<T> getFlowResumer(Class<T> flowStateClass) {
+    // All registered FlowExecs are FlowExecImpl, see createExec
+    return (FlowResumer<T>) getInternalFlowExec(flowStateClass);
   }
 
   public <T> FlowExec<T> getFlowExec(String flowStateName) {

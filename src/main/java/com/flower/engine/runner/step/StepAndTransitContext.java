@@ -91,59 +91,83 @@ public class StepAndTransitContext implements StepCallContext {
   public CompletableFuture<InternalTransition> call(
       FlowId flowId,
       Object flowState,
+      StepStart start,
       EventRunner eventRunner,
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
       @Nullable FlowEventBus eventBus,
       Executor functionExecutor) {
-    ObjectStateAccess stateAccess = new ObjectStateAccess(flowState, flowStateAccessConfig);
+    EventType after = start.after();
 
-    FunctionCallState callState =
-        FunctionCallState.forStepAndTransit(flowId, stateAccess, eventBus);
+    CompletableFuture<InternalTransition> result;
+    if (after == null || after == EventType.BEFORE_EXEC) {
+      ObjectStateAccess stateAccess = new ObjectStateAccess(flowState, flowStateAccessConfig);
+      FunctionCallState callState =
+          FunctionCallState.forStepAndTransit(flowId, stateAccess, eventBus);
 
-    CompletableFuture<InternalTransition> stepAndTransitResult =
-        FuturesTool.transformAsync(
-            eventRunner.runEvents(
-                EventType.BEFORE_EXEC, eventContext, eventParametersProvider, null, null),
-            void_ ->
-                FuturesTool.callAsync(
-                    () ->
-                        FunctionCallUtil.invokeTransitFunction(
-                            callState, stepAndTransitFunctionCall)),
-            functionExecutor);
-    CompletableFuture<InternalTransition> afterExec =
-        FuturesTool.transformAsync(
-            stepAndTransitResult,
-            ret ->
-                FuturesTool.transform(
-                    eventRunner.runEvents(
-                        EventType.AFTER_EXEC, eventContext, eventParametersProvider, null, null),
-                    void_ -> ret,
-                    functionExecutor),
-            functionExecutor);
-    CompletableFuture<InternalTransition> beforeTransit =
-        FuturesTool.transformAsync(
-            afterExec,
-            ret ->
-                FuturesTool.transform(
-                    eventRunner.runEvents(
-                        EventType.BEFORE_TRANSIT,
-                        eventContext,
-                        eventParametersProvider,
-                        null,
-                        null),
-                    void_ -> ret,
-                    functionExecutor),
-            functionExecutor);
+      CompletableFuture<Void> beforeExec =
+          after == null
+              ? eventRunner.runEvents(
+                  EventType.BEFORE_EXEC, eventContext, eventParametersProvider, null, null)
+              : CompletableFuture.completedFuture(null);
+      CompletableFuture<InternalTransition> stepAndTransitResult =
+          FuturesTool.transformAsync(
+              beforeExec,
+              void_ ->
+                  FuturesTool.callAsync(
+                      () ->
+                          FunctionCallUtil.invokeTransitFunction(
+                              callState, stepAndTransitFunctionCall)),
+              functionExecutor);
+      result =
+          thenEvent(
+              stepAndTransitResult, EventType.AFTER_EXEC, false, eventRunner, eventContext,
+              eventParametersProvider, functionExecutor);
+    } else if (after == EventType.AFTER_EXEC || after == EventType.BEFORE_TRANSIT) {
+      // Started after the Function: its Transition is given
+      InternalTransition transition = start.transition();
+      if (transition == null) {
+        throw new IllegalStateException("A Simple Step started after " + after + " needs its Transition");
+      }
+      result = CompletableFuture.completedFuture(transition);
+    } else {
+      throw new IllegalStateException("A Step iteration can't start after " + after + " here");
+    }
+
+    if (after != EventType.BEFORE_TRANSIT) {
+      result =
+          thenEvent(
+              result, EventType.BEFORE_TRANSIT, false, eventRunner, eventContext, eventParametersProvider,
+              functionExecutor);
+    }
+    return thenEvent(
+        result, EventType.AFTER_TRANSIT, true, eventRunner, eventContext, eventParametersProvider,
+        functionExecutor);
+  }
+
+  /** Runs {@code eventType} once {@code transition} completes, then completes with the same Transition. */
+  static CompletableFuture<InternalTransition> thenEvent(
+      CompletableFuture<InternalTransition> transition,
+      EventType eventType,
+      boolean withTransitionInfo,
+      EventRunner eventRunner,
+      EventContext eventContext,
+      EventParametersProvider eventParametersProvider,
+      Executor functionExecutor) {
     return FuturesTool.transformAsync(
-        beforeTransit,
+        transition,
         ret ->
             FuturesTool.transform(
                 eventRunner.runEvents(
-                    EventType.AFTER_TRANSIT, eventContext, eventParametersProvider, ret, null),
+                    eventType, eventContext, eventParametersProvider, withTransitionInfo ? ret : null, null),
                 void_ -> ret,
                 functionExecutor),
         functionExecutor);
+  }
+
+  @Override
+  public boolean catchesStepExceptions() {
+    return false;
   }
 
   @Override

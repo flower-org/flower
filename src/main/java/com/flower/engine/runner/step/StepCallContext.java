@@ -50,9 +50,15 @@ public interface StepCallContext {
 
   List<Pair<String, String>> getFlowRepos();
 
+  /**
+   * Runs one iteration of the Step, from {@code start}: from its beginning ({@code BEFORE_EXEC}), or
+   * right after {@code BEFORE_EXEC}, {@code AFTER_EXEC} or {@code BEFORE_TRANSIT}.
+   * {@code BEFORE_STEP_ITERATION} / {@code AFTER_STEP_ITERATION} are not part of it.
+   */
   CompletableFuture<InternalTransition> call(
       FlowId flowId,
       Object flowState,
+      StepStart start,
       EventRunner eventRunner,
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
@@ -60,6 +66,9 @@ public interface StepCallContext {
       Executor functionExecutor);
 
   StepParameterInitProfile stepParameterInitProfile();
+
+  /** @return whether the Transit Function catches the Step Function's exceptions (@InRetOrException) */
+  boolean catchesStepExceptions();
 
   /** @return whether any function of this step takes an @EventBus parameter */
   boolean usesEventBus();

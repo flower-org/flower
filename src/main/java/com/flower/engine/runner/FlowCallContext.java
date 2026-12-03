@@ -15,6 +15,7 @@ import com.flower.engine.runner.event.EventRunUtil;
 import com.flower.engine.runner.event.EventRunner;
 import com.flower.engine.runner.step.InternalTransition;
 import com.flower.engine.runner.step.StepCallContext;
+import com.flower.engine.runner.step.StepStart;
 import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.eventbus.FlowEventBus;
 import com.google.common.base.Preconditions;
@@ -78,6 +79,16 @@ public class FlowCallContext implements EventRunner {
 
   <T> FlowImpl<T> createFlow(FlowId id, T flowState)
       throws IllegalAccessException, InstantiationException, InvocationTargetException {
+    return createFlow(id, flowState, Map.of(), firstStepName);
+  }
+
+  /**
+   * Creates a Flow instance at {@code currentStep}, with the given EventProfile states; EventProfiles not in
+   * {@code givenEventProfileStates} get fresh instances.
+   */
+  <T> FlowImpl<T> createFlow(
+      FlowId id, T flowState, Map<Class<?>, Object> givenEventProfileStates, String currentStep)
+      throws IllegalAccessException, InstantiationException, InvocationTargetException {
     flowStateAccessConfig.verifyInitializedOnCreation(
         flowState, String.format("Flow [%s]", flowName));
 
@@ -86,18 +97,10 @@ public class FlowCallContext implements EventRunner {
       String eventProfileName = eventContext.getEventProfileName();
       Class<?> eventProfileContainerType = eventContext.getEventProfileContainerType();
 
-      try {
-        Constructor<?> constructor = eventProfileContainerType.getConstructor();
-        constructor.setAccessible(true);
-        eventProfileStates.put(eventProfileContainerType, constructor.newInstance());
-      } catch (NoSuchMethodException nsme) {
-        try {
-          eventProfileStates.put(eventProfileContainerType, eventProfileContainerType.newInstance());
-        } catch(IllegalAccessException iae) {
-          //TODO: figure why this is happening and fix. Reproducible in StateUpdateOnErrorTest.partialStateUpdate5Test() / OnErrorEventProfile.
-          throw new IllegalStateException("This error happens when EventProfile class doesn't have a default constructor, please add default constructor.", iae);
-        }
-      }
+      Object givenState = givenEventProfileStates.get(eventProfileContainerType);
+      eventProfileStates.put(
+          eventProfileContainerType,
+          givenState != null ? givenState : newEventProfileState(eventProfileContainerType));
       eventContext
           .getEventProfileStateAccessConfig()
           .verifyInitializedOnCreation(
@@ -110,10 +113,26 @@ public class FlowCallContext implements EventRunner {
         flowName,
         flowType,
         Optional.empty(),
-        firstStepName,
+        currentStep,
         flowState,
         eventProfileStates,
         usesEventBus ? new FlowEventBus() : null);
+  }
+
+  static Object newEventProfileState(Class<?> eventProfileContainerType)
+      throws IllegalAccessException, InstantiationException, InvocationTargetException {
+    try {
+      Constructor<?> constructor = eventProfileContainerType.getConstructor();
+      constructor.setAccessible(true);
+      return constructor.newInstance();
+    } catch (NoSuchMethodException nsme) {
+      try {
+        return eventProfileContainerType.newInstance();
+      } catch(IllegalAccessException iae) {
+        //TODO: figure why this is happening and fix. Reproducible in StateUpdateOnErrorTest.partialStateUpdate5Test() / OnErrorEventProfile.
+        throw new IllegalStateException("This error happens when EventProfile class doesn't have a default constructor, please add default constructor.", iae);
+      }
+    }
   }
 
   @Override
@@ -153,42 +172,70 @@ public class FlowCallContext implements EventRunner {
     return Pair.of(
         flow,
         FuturesTool.transformAsync(
-            FuturesTool.transformAsync(
-                runEvents(EventType.BEFORE_FLOW, flow, flow, null, null),
-                void_ -> {
-                  // TODO: some duplication here?
-                  flow.setCurrentStep(firstStepName);
-                  StepInfoPrm stepInfo = getStep(firstStepName).getStepInfo();
-                  flow.setStepInfo(stepInfo);
-
-                  return runEvents(EventType.BEFORE_STEP, flow, flow, null, null);
-                },
-                //important to context switch here, to untie the calling thread, initiating the flow execution.
-                scheduler),
-            void_ -> runStep(flow, firstStepName),
+            runEvents(EventType.BEFORE_FLOW, flow, flow, null, null),
+            //important to context switch here, to untie the calling thread, initiating the flow execution.
+            void_ -> enterStep(flow, firstStepName),
             scheduler));
+  }
+
+  /** Enters {@code stepName}: makes it the current Step, fires BEFORE_STEP, then runs its first iteration. */
+  CompletableFuture<InternalTransition> enterStep(FlowImpl<?> flow, String stepName) {
+    try {
+      // TODO: some duplication here?
+      flow.setCurrentStep(stepName);
+      flow.setStepInfo(getStep(stepName).getStepInfo());
+      return FuturesTool.transformAsync(
+          runEvents(EventType.BEFORE_STEP, flow, flow, null, null),
+          void_ -> runStep(flow, stepName),
+          scheduler);
+    } catch (Throwable t) {
+      return CompletableFuture.failedFuture(t);
+    }
   }
 
   StepCallContext getStep(String stepName) {
     return Preconditions.checkNotNull(stepCalls.get(stepName));
   }
 
-  CompletableFuture<InternalTransition> runStep(FlowImpl flow, String stepName) {
+  CompletableFuture<InternalTransition> runStep(FlowImpl<?> flow, String stepName) {
+    return runStep(flow, stepName, StepStart.BEGINNING);
+  }
+
+  /**
+   * Runs one iteration of {@code stepName}, from {@code start}: from its beginning (BEFORE_STEP_ITERATION),
+   * or right after one of its Events up to AFTER_TRANSIT. Ends with AFTER_STEP_ITERATION.
+   */
+  CompletableFuture<InternalTransition> runStep(FlowImpl<?> flow, String stepName, StepStart start) {
     try {
       StepCallContext stepCallContext = getStep(stepName);
+      EventType after = start.after();
+
+      CompletableFuture<InternalTransition> iteration;
+      if (after == EventType.AFTER_TRANSIT) {
+        iteration = CompletableFuture.completedFuture(Preconditions.checkNotNull(start.transition()));
+      } else {
+        CompletableFuture<Void> beforeIteration =
+            after == null
+                ? runEvents(EventType.BEFORE_STEP_ITERATION, flow, flow, null, null)
+                : CompletableFuture.completedFuture(null);
+        StepStart callStart = after == EventType.BEFORE_STEP_ITERATION ? StepStart.BEGINNING : start;
+        iteration =
+            FuturesTool.transformAsync(
+                beforeIteration,
+                void_ -> stepCallContext.call(
+                        flow.getId(),
+                        flow.getState(),
+                        callStart,
+                        this,
+                        flow,
+                        flow,
+                        flow.getEventBus(),
+                        functionExecutor),
+                scheduler);
+      }
 
       return FuturesTool.transformAsync(
-          FuturesTool.transformAsync(
-              runEvents(EventType.BEFORE_STEP_ITERATION, flow, flow, null, null),
-              void_ -> stepCallContext.call(
-                      flow.getId(),
-                      flow.getState(),
-                      this,
-                      flow,
-                      flow,
-                      flow.getEventBus(),
-                      functionExecutor),
-              scheduler),
+          iteration,
           t ->
               FuturesTool.transform(
                   runEvents(EventType.AFTER_STEP_ITERATION, flow, flow, null, null),

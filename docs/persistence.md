@@ -109,15 +109,17 @@ store bookkeeping, kept next to it.
 
 ### Resume
 
-Resuming a checkpoint replays exactly what a live run would do next:
+Resuming a checkpoint replays exactly what a live run would do next. The engine side is in place:
+`Flower.getFlowResumer(flowType).resume(FlowResume...)` starts a Flow right after any `EventType`, with
+the given state, EventProfile states, step, Transition and FlowId (see the README, "Resuming a Flow from
+an Event boundary"). The persistence layer then:
 
-1. Deserialize Flow state and EventProfile states. EventProfiles without `@Persist` fields get fresh
-   instances (same as `FlowCallContext.createFlow`).
-2. Create `FlowImpl` with the restored `FlowId` and states, positioned at `step`.
-3. Fire `FLOW_RESUMED` (new EventType), so profiles can re-create transient resources.
-4. Continue as listed for the checkpoint's `ResumePoint` in [Resume points](#resume-points). For
-   `AFTER_STEP` that's the `AFTER_STEP` Event if the Flow leaves `step`, the remaining delay
-   `max(0, executeAt - now)`, then `nextStep`.
+1. Deserializes Flow state and EventProfile states. EventProfiles without `@Persist` fields get fresh
+   instances (the engine does that for EventProfile states not given).
+2. Calls `resume` with `FlowResume.after(resumePoint.eventType(), state)`, the restored `FlowId`, `step`,
+   and for `AFTER_STEP` the Transition to `nextStep` with the remaining delay `max(0, executeAt - now)`.
+3. Possibly fires a `FLOW_RESUMED` Event first, so profiles can re-create transient resources. Not in the
+   engine yet: `resume` is a pure continuation.
 
 ### At-least-once
 
@@ -250,7 +252,7 @@ Minimal changes to `flower` that the persistence module builds on. Everything el
 | H1 | ~~State serializers~~: not a core hook, serialization belongs to the persistence layer | core stubs removed; see [Serialization](#serialization) |
 | H2 | Checkpoint hook: the engine builds a `FlowCheckpoint` at the points above and passes it to a `FlowCheckpointer` (see below), awaiting its future | none |
 | H3 | Abandon outcome: a checkpoint failure with `FlowAbandonedException` stops the Flow without `FLOW_EXCEPTION` events; `FlowRunner.activeFlows` cleaned up | FINALIZER failure fails the Flow |
-| H4 | `InternalFlowExec.resumeFlow(FlowCheckpoint)` + `EventType.FLOW_RESUMED` | none |
+| H4 | Resume a Flow from a given point | done: `Flower.getFlowResumer(...).resume(FlowResume)` starts a Flow right after any `EventType`; no `FLOW_RESUMED` Event yet |
 | H5 | `runFlow(flow, startupDelay)` / `runChildFlow(..., delay)` | throw `UnsupportedOperationException` |
 | H6 | Deterministic child `FlowId`s and `FlowRepoPrm.getFlowFuture` fallback to the store (see [Child Flows](#child-flows)) | random ids, in-memory futures only |
 | H7 | `Flower.shutdown(graceful)`: stop starting new Step iterations, let running ones reach their checkpoint | none |
