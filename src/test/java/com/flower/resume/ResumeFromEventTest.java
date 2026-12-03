@@ -18,15 +18,20 @@ import com.flower.anno.functions.TransitFunction;
 import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
 import com.flower.anno.params.events.EventInfo;
+import com.flower.anno.params.events.FlowException;
 import com.flower.anno.params.events.FlowInfo;
 import com.flower.anno.params.events.InFromFlow;
 import com.flower.anno.params.events.StepInfo;
 import com.flower.anno.params.events.TransitionInfo;
+import com.flower.anno.params.common.In;
+import com.flower.anno.params.step.FlowRepo;
 import com.flower.anno.params.transit.InRet;
 import com.flower.anno.params.transit.InRetOrException;
 import com.flower.anno.params.transit.StepRef;
 import com.flower.anno.params.transit.Terminal;
 import com.flower.conf.FlowFuture;
+import com.flower.conf.FlowId;
+import com.flower.conf.FlowRepoPrm;
 import com.flower.conf.FlowInfoPrm;
 import com.flower.conf.FlowResume;
 import com.flower.conf.FlowResumer;
@@ -44,6 +49,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
@@ -65,6 +71,7 @@ public class ResumeFromEventTest {
     @Nullable final String started;
     @Nullable final String outcome;
     final int iterations;
+    final long nanos = System.nanoTime();
 
     Recorded(
         EventType event,
@@ -108,6 +115,13 @@ public class ResumeFromEventTest {
     List<Recorded> records = RECORDED.getOrDefault(flowId.toString(), List.of());
     synchronized (records) {
       return records.stream().map(Recorded::toString).collect(Collectors.toList());
+    }
+  }
+
+  static List<Recorded> records(Object flowId) {
+    List<Recorded> records = RECORDED.getOrDefault(flowId.toString(), List.of());
+    synchronized (records) {
+      return new ArrayList<>(records);
     }
   }
 
@@ -328,6 +342,190 @@ public class ResumeFromEventTest {
         IllegalArgumentException.class,
         () -> FlowResume.after(EventType.AFTER_STEP, new ResumeTestFlow()).nextStep("loop", Duration.ofMillis(-1)));
   }
+
+  // ---------------- Failures after resume ----------------
+
+  static final Map<String, Throwable> FAILURES = new ConcurrentHashMap<>();
+
+  static Flower failureFlower() {
+    Flower flower = new Flower();
+    flower.registerFlow(ResumeFailureFlow.class);
+    flower.registerEventProfile(FailureRecorder.class);
+    flower.initialize();
+    return flower;
+  }
+
+  static void assertFailsWith(FlowFuture<?> resumed, String message) {
+    ExecutionException e =
+        assertThrows(ExecutionException.class, () -> resumed.getFuture().get(10, TimeUnit.SECONDS), message);
+    assertTrue(messages(e).contains(message), message + " / " + messages(e));
+    Throwable recorded = FAILURES.get(resumed.getFlowId().toString());
+    assertTrue(recorded != null && messages(recorded).contains(message), "FLOW_EXCEPTION with " + message);
+  }
+
+  static List<String> messages(Throwable t) {
+    List<String> messages = new ArrayList<>();
+    for (Throwable cause = t; cause != null; cause = cause.getCause()) {
+      messages.add(cause.getMessage());
+    }
+    return messages;
+  }
+
+  @Test
+  void failuresAfterResumeRunFlowException() {
+    FlowResumer<ResumeFailureFlow> resumer = failureFlower().getFlowResumer(ResumeFailureFlow.class);
+
+    // Step Function throws, its Transit Function doesn't catch
+    assertFailsWith(
+        resumer.resume(FlowResume.after(EventType.BEFORE_EXEC, new ResumeFailureFlow()).step("explode").build()),
+        "step failed");
+
+    // Transit Function throws
+    assertFailsWith(
+        resumer.resume(
+            FlowResume.after(EventType.AFTER_EXEC, new ResumeFailureFlow())
+                .step("explode")
+                .stepReturnValue("bad")
+                .build()),
+        "transit failed");
+
+    // FINALIZER of the first Event after the start point throws
+    ResumeFailureFlow finalizerFails = new ResumeFailureFlow();
+    finalizerFails.finalizerFails = true;
+    assertFailsWith(
+        resumer.resume(
+            FlowResume.after(EventType.AFTER_TRANSIT, finalizerFails).step("calm").terminal().build()),
+        "finalizer failed");
+  }
+
+  // ---------------- Delays after resume ----------------
+
+  static final Duration LONG_DELAY = Duration.ofMillis(400);
+
+  static long millisSince(long startNanos, Recorded recorded) {
+    return TimeUnit.NANOSECONDS.toMillis(recorded.nanos - startNanos);
+  }
+
+  static void assertDelayed(long startNanos, Recorded recorded) {
+    long ms = millisSince(startNanos, recorded);
+    assertTrue(
+        ms >= LONG_DELAY.toMillis() - 10 && ms < 2 * LONG_DELAY.toMillis(),
+        recorded + " after " + ms + " ms, expected about " + LONG_DELAY.toMillis());
+  }
+
+  static void assertImmediate(long startNanos, Recorded recorded) {
+    long ms = millisSince(startNanos, recorded);
+    assertTrue(ms < LONG_DELAY.toMillis() / 2, recorded + " after " + ms + " ms, expected right away");
+  }
+
+  @Test
+  void remainingDelayIsWaitedAfterResume() throws Exception {
+    FlowResumer<ResumeTestFlow> resumer = flower().getFlowResumer(ResumeTestFlow.class);
+    ResumeTestFlow looping = new ResumeTestFlow();
+    looping.iterations = 1;
+
+    // Same Step again: the next iteration starts after the delay
+    long start = System.nanoTime();
+    FlowFuture<ResumeTestFlow> resumed =
+        resumer.resume(
+            FlowResume.after(EventType.AFTER_STEP_ITERATION, looping).step("loop").nextStep("loop", LONG_DELAY).build());
+    resumed.getFuture().get(10, TimeUnit.SECONDS);
+    List<Recorded> records = records(resumed.getFlowId());
+    assertEquals("BEFORE_STEP_ITERATION loop {null, null, 1}", records.get(0).toString());
+    assertDelayed(start, records.get(0));
+
+    // After AFTER_TRANSIT: AFTER_STEP_ITERATION right away, then the delay
+    start = System.nanoTime();
+    resumed =
+        resumer.resume(
+            FlowResume.after(EventType.AFTER_TRANSIT, looping).step("loop").nextStep("loop", LONG_DELAY).build());
+    resumed.getFuture().get(10, TimeUnit.SECONDS);
+    records = records(resumed.getFlowId());
+    assertEquals(EventType.AFTER_STEP_ITERATION, records.get(0).event);
+    assertImmediate(start, records.get(0));
+    assertEquals(EventType.BEFORE_STEP_ITERATION, records.get(1).event);
+    assertDelayed(start, records.get(1));
+
+    // After AFTER_STEP: the next Step is entered after the delay
+    start = System.nanoTime();
+    resumed =
+        resumer.resume(
+            FlowResume.after(EventType.AFTER_STEP, new ResumeTestFlow()).step("start").nextStep("risky", LONG_DELAY).build());
+    resumed.getFuture().get(10, TimeUnit.SECONDS);
+    records = records(resumed.getFlowId());
+    assertEquals("BEFORE_STEP risky {null, null, 0}", records.get(0).toString());
+    assertDelayed(start, records.get(0));
+
+    // Terminal: AFTER_STEP right away, AFTER_FLOW after the delay
+    start = System.nanoTime();
+    resumed =
+        resumer.resume(
+            FlowResume.after(EventType.AFTER_STEP_ITERATION, new ResumeTestFlow()).step("finish").terminal(LONG_DELAY).build());
+    resumed.getFuture().get(10, TimeUnit.SECONDS);
+    records = records(resumed.getFlowId());
+    assertEquals(List.of(EventType.AFTER_STEP, EventType.AFTER_FLOW), List.of(records.get(0).event, records.get(1).event));
+    assertImmediate(start, records.get(0));
+    assertDelayed(start, records.get(1));
+  }
+
+  // ---------------- Flow inheritance ----------------
+
+  @Test
+  void resumingASubclassStateRunsTheSubclassFlowWithTheGivenFlowId() throws Exception {
+    Flower flower = new Flower();
+    flower.registerFlow(ResumeTestFlow.class, ResumeChildFlow.class);
+    flower.registerEventProfile(ResumeRecorder.class);
+    flower.registerEventProfile(ResumeCounter.class);
+    flower.initialize();
+
+    FlowerId flowId = new FlowerId();
+    FlowFuture<ResumeTestFlow> resumed =
+        flower
+            .getFlowResumer(ResumeTestFlow.class)
+            .resume(
+                FlowResume.<ResumeTestFlow>after(EventType.BEFORE_STEP, new ResumeChildFlow())
+                    .step("finish")
+                    .flowId(flowId)
+                    .build());
+    ResumeTestFlow state = resumed.getFuture().get(10, TimeUnit.SECONDS);
+
+    assertSame(flowId, resumed.getFlowId());
+    assertTrue(state instanceof ResumeChildFlow);
+    assertEquals("child finish", ((ResumeChildFlow) state).childMark);
+  }
+
+  // ---------------- @FlowRepo ----------------
+
+  @Test
+  void resumedFlowsCanBeFoundWithFlowRepo() throws Exception {
+    Flower flower = new Flower();
+    flower.registerFlow(ResumeTestFlow.class, RepoLookupFlow.class);
+    flower.registerEventProfile(ResumeRecorder.class);
+    flower.registerEventProfile(ResumeCounter.class);
+    flower.initialize();
+    FlowResumer<ResumeTestFlow> resumer = flower.getFlowResumer(ResumeTestFlow.class);
+
+    // Completed right away (after AFTER_FLOW)
+    ResumeTestFlow finished = new ResumeTestFlow();
+    finished.outcome = "done";
+    FlowFuture<ResumeTestFlow> instant = resumer.resume(FlowResume.after(EventType.AFTER_FLOW, finished).build());
+    instant.getFuture().get(10, TimeUnit.SECONDS);
+    assertEquals("found done", lookUp(flower, instant.getFlowId()));
+
+    // Still running (waiting for its delay) when looked up
+    ResumeTestFlow running = new ResumeTestFlow();
+    running.outcome = "later";
+    FlowFuture<ResumeTestFlow> delayed =
+        resumer.resume(
+            FlowResume.after(EventType.AFTER_STEP, running).step("finish").terminal(LONG_DELAY).build());
+    assertEquals("found later", lookUp(flower, delayed.getFlowId()));
+  }
+
+  static String lookUp(Flower flower, FlowId flowId) throws Exception {
+    RepoLookupFlow lookup =
+        flower.getFlowExec(RepoLookupFlow.class).runFlow(new RepoLookupFlow(flowId)).getFuture().get(10, TimeUnit.SECONDS);
+    return lookup.found;
+  }
 }
 
 @FlowType(firstStep = "start")
@@ -447,4 +645,84 @@ class ResumeCounter {
 @EventProfileContainer(name = "NotAttachedProfile")
 class NotAttachedProfile {
   public NotAttachedProfile() {}
+}
+
+@FlowType(firstStep = "explode")
+@EventProfiles({FailureRecorder.class})
+class ResumeFailureFlow {
+  @State boolean finalizerFails;
+
+  @StepFunction(transit = "afterExplode")
+  static String explode() {
+    throw new IllegalStateException("step failed");
+  }
+
+  @TransitFunction
+  static Transition afterExplode(@InRet String ret, @StepRef Transition calm) {
+    if ("bad".equals(ret)) {
+      throw new IllegalStateException("transit failed");
+    }
+    return calm;
+  }
+
+  @SimpleStepFunction
+  static Transition calm(@Terminal Transition end) {
+    return end;
+  }
+}
+
+@EventProfileContainer(name = "FailureRecorder")
+class FailureRecorder {
+  public FailureRecorder() {}
+
+  @EventFunction(types = EventType.AFTER_STEP_ITERATION, concurrency = Concurrency.FINALIZER)
+  static void maybeFail(@InFromFlow @Nullable Boolean finalizerFails) {
+    if (Boolean.TRUE.equals(finalizerFails)) {
+      throw new IllegalStateException("finalizer failed");
+    }
+  }
+
+  @EventFunction(types = EventType.FLOW_EXCEPTION, concurrency = Concurrency.BLOCKING)
+  static void onFailure(@FlowException Throwable exception, @FlowInfo FlowInfoPrm flow) {
+    ResumeFromEventTest.FAILURES.put(flow.flowId().toString(), exception);
+  }
+}
+
+@FlowType(extendz = ResumeTestFlow.class)
+class ResumeChildFlow extends ResumeTestFlow {
+  @State @Nullable String childMark;
+
+  @StepFunction(transit = "afterFinish")
+  static void finish(@Out OutPrm<String> childMark) {
+    childMark.setOutValue("child finish");
+  }
+}
+
+/** Looks up a ResumeTestFlow by id with @FlowRepo, and records its outcome. */
+@FlowType(firstStep = "lookup")
+class RepoLookupFlow {
+  @State final FlowId lookedUp;
+  @State @Nullable String found;
+
+  RepoLookupFlow(FlowId lookedUp) {
+    this.lookedUp = lookedUp;
+  }
+
+  @SimpleStepFunction
+  static CompletableFuture<Transition> lookup(
+      @In FlowId lookedUp,
+      @FlowRepo FlowRepoPrm<ResumeTestFlow> flows,
+      @Out OutPrm<String> found,
+      @Terminal Transition end) {
+    CompletableFuture<ResumeTestFlow> flow = flows.getFlowFuture(lookedUp);
+    if (flow == null) {
+      found.setOutValue("not found");
+      return CompletableFuture.completedFuture(end);
+    }
+    return flow.thenApply(
+        state -> {
+          found.setOutValue("found " + state.outcome);
+          return end;
+        });
+  }
 }
