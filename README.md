@@ -441,14 +441,16 @@ Each Event Function has a `concurrency` that defines whether the Flow waits for 
 | `NON_BLOCKING` (default) | no | in parallel, on the Flow's scheduler | no | ignored |
 | `BLOCKING` | yes | in parallel, on the Flow's scheduler | no | ignored |
 | `SYNCHRONIZED` | yes | sequentially within its EventProfile | yes | ignored |
-| `FINALIZER` | yes | sequentially, after all other blocking Event Functions | yes | fails the Flow |
+| `FINALIZER` | yes | sequentially, by `finalizerPriority`, after all other blocking Event Functions | yes | fails the Flow |
 
 For every Event, Event Functions run in the following order:
 1) All `NON_BLOCKING` Event Functions of all EventProfiles are started, and not awaited;
 2) At the same time, all `BLOCKING` Event Functions are started in parallel;
 3) For each EventProfile, once its `BLOCKING` Event Functions are done, its `SYNCHRONIZED` Event Functions run sequentially. Different EventProfiles proceed in parallel, since each of them only updates its own state;
-4) Once all EventProfiles are done, `FINALIZER` Event Functions run sequentially;
+4) Once all EventProfiles are done, `FINALIZER` Event Functions of all EventProfiles run sequentially, by `finalizerPriority` (see below);
 5) The Flow resumes, unless a `FINALIZER` failed.
+
+`FINALIZER` order is set with `finalizerPriority` on `@EventFunction` / `@EventCall`: lower runs first; any int, including negative ones. The default is `EventFunction.DEFAULT` (1); `EventFunction.FIRST` (`Integer.MIN_VALUE`) and `EventFunction.LAST` (`Integer.MAX_VALUE`) run before / after all others. Equal priorities run in order of EventProfile name, then Event Function name. E.g. an EventProfile that must see the result of all other `FINALIZER`s uses `finalizerPriority = EventFunction.LAST`. `finalizerPriority` applies to `FINALIZER`s only: setting it on other concurrencies fails at `initialize()`.
 
 This applies uniformly to all EventTypes, including `AFTER_FLOW` and `FLOW_EXCEPTION`: the Flow's future completes only once their blocking Event Functions are done. A failing `AFTER_FLOW` `FINALIZER` fails the Flow (which then runs `FLOW_EXCEPTION` Event Functions); a failing `FLOW_EXCEPTION` `FINALIZER` is added as a suppressed exception to the Flow's exception.
 
@@ -478,13 +480,13 @@ If that's not what you want, don't use `NON_BLOCKING`:
 | fast, observation-only (logging, metrics), order doesn't matter | `NON_BLOCKING` |
 | done before the Flow moves on | `BLOCKING` |
 | plus sequential within the EventProfile, can update the EventProfile's own state (not the Flow's) | `SYNCHRONIZED` |
-| plus runs last, and its failure fails the Flow | `FINALIZER` |
+| plus runs after all other blocking ones, in `finalizerPriority` order, and its failure fails the Flow | `FINALIZER` |
 
 Note that `BLOCKING` Event Functions of the same Event still run in parallel with each other, so two of them touching 
 the same mutable object can still race. `SYNCHRONIZED` Event Functions run one after another only within one 
 EventProfile: those of different EventProfiles run in parallel, so they don't help if two EventProfiles share a mutable 
 object.
-Only `FINALIZER` Event Functions run one after another across all EventProfiles.
+Only `FINALIZER` Event Functions run one after another across all EventProfiles, in `finalizerPriority` order.
 
 ### Event Function exceptions
 

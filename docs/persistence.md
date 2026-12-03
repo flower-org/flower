@@ -264,8 +264,9 @@ Event Function, whose failure stops the Flow on this executor. It's close, but:
 
 - no existing EventType fires at the right boundary: `AFTER_TRANSIT` / `AFTER_STEP_ITERATION` fire before
   the boundary, and EventProfile states changed after them would be missed;
-- the snapshot must include *all* EventProfile states after all their Event Functions ran; FINALIZERs have
-  no defined order (`//TODO: Priority / Order`), so another FINALIZER could run after the save;
+- the snapshot must include *all* EventProfile states after all their Event Functions ran; FINALIZERs had
+  no defined order, so another FINALIZER could run after the save. Now addressed: FINALIZERs run by
+  `finalizerPriority`, and a save can use `finalizerPriority = EventFunction.LAST`;
 - a FINALIZER failure fails the Flow and runs `FLOW_EXCEPTION`, which is wrong for a lost lease (H3);
 - Event Functions are static and see only their parameters; it would need a new `FlowCheckpoint` parameter
   anyway.

@@ -7,11 +7,14 @@ public class EventFunction {
   public final String functionName;
   public final Concurrency concurrency;
   public final FunctionCallContext functionCallContext;
+  /** FINALIZER order, see {@code @EventFunction(finalizerPriority)}. */
+  public final int finalizerPriority;
 
   public EventFunction(
-      String functionName, Concurrency concurrency, FunctionCallContext functionCallContext) {
+      String functionName, Concurrency concurrency, int finalizerPriority, FunctionCallContext functionCallContext) {
     this.functionName = functionName;
     this.concurrency = concurrency;
+    this.finalizerPriority = finalizerPriority;
     this.functionCallContext = functionCallContext;
   }
 }

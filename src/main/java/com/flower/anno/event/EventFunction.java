@@ -26,7 +26,24 @@ public @interface EventFunction {
   /** @return Concurrency level */
   Concurrency concurrency() default Concurrency.NON_BLOCKING;
 
-  /** Execution priority -INFINITY first; +INFINITY last.
-   * Only relevant to Concurrency.SYNCHRONIZED and Concurrency.FINALIZER */
-  int priority() default 0;
+  /** {@link #finalizerPriority()} of FINALIZERs that run before all others. */
+  int FIRST = Integer.MIN_VALUE;
+
+  /** The default {@link #finalizerPriority()}. */
+  int DEFAULT = 1;
+
+  /** {@link #finalizerPriority()} of FINALIZERs that run after all others. */
+  int LAST = Integer.MAX_VALUE;
+
+  /**
+   * {@link Concurrency#FINALIZER} only: the order of the FINALIZER Event Functions of an Event, across all
+   * EventProfiles of the Flow. Lower runs first; any int, including negative ones, from {@link #FIRST} to
+   * {@link #LAST}; the default is {@link #DEFAULT} (1). FINALIZERs with equal priorities run in order of
+   * EventProfile name, then Event Function name.
+   *
+   * <p>Setting it on other concurrencies fails at {@code initialize()}.
+   *
+   * @return FINALIZER priority
+   */
+  int finalizerPriority() default DEFAULT;
 }

@@ -43,8 +43,8 @@ public enum Concurrency {
    * Any raised Exception will also fail the Flow (remaining FINALIZERs are skipped).
    * Raised Exception can't be caught in a Transitioner, the Flow will fail!
    * EventProfile State update using @Out/@InOut is ALLOWED.
+   * FINALIZERs of an Event run one after another, by priority, see {@link EventFunction#finalizerPriority()}.
    */
-  //TODO: Priority / Order
   FINALIZER
 
   // FINALIZER / Practical:

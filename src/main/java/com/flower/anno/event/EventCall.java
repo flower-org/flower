@@ -32,4 +32,12 @@ public @interface EventCall {
 
   /** @return Concurrency level */
   Concurrency concurrency() default Concurrency.NON_BLOCKING;
+
+  /**
+   * {@link Concurrency#FINALIZER} only: the order of the FINALIZER Event Functions of an Event, see {@link
+   * EventFunction#finalizerPriority()}.
+   *
+   * @return FINALIZER priority
+   */
+  int finalizerPriority() default EventFunction.DEFAULT;
 }

@@ -154,7 +154,7 @@ flowchart TD
     B[Run BLOCKING functions<br/>in parallel] --> S[Run SYNCHRONIZED functions<br/>sequentially]
   end
 
-  profiles --> FIN[Run FINALIZER functions<br/>of all EventProfiles, sequentially]
+  profiles --> FIN[Run FINALIZER functions<br/>of all EventProfiles, sequentially,<br/>by finalizerPriority]
   FIN --> ok{Any FINALIZER<br/>failed?}
   ok -- no --> resume([Engine proceeds])
   ok -- yes --> fail([Remaining FINALIZERs skipped,<br/>exception propagates to the Flow])

@@ -9,6 +9,7 @@ import com.flower.engine.runner.callfunc.FunctionCallUtil;
 import com.flower.engine.runner.state.ObjectStateAccess;
 import com.flower.utilities.FuturesTool;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -23,6 +24,12 @@ public class EventRunUtil {
    * @return future that completes when all functions except NON_BLOCKING ones are done; fails only if a
    *     FINALIZER function fails
    */
+  /** FINALIZER order: by finalizerPriority, then EventProfile name, then Event Function name. */
+  static final Comparator<EventFunctionContext> FINALIZER_ORDER =
+      Comparator.<EventFunctionContext>comparingInt(function -> function.eventFunction.finalizerPriority)
+          .thenComparing(function -> function.eventProfileName)
+          .thenComparing(function -> function.eventFunction.functionName);
+
   public static CompletableFuture<Void> runEvents(
       List<List<EventFunctionContext>> functionsByProfile,
       EventParametersProvider eventParametersProvider,
@@ -123,8 +130,9 @@ public class EventRunUtil {
               functionExecutor));
     }
 
-    // 4) + 5) Once all EventProfiles are done, FINALIZER functions run sequentially; a failure
-    // fails the returned future (and the Flow).
+    // 4) + 5) Once all EventProfiles are done, FINALIZER functions run sequentially, by finalizerPriority; a
+    // failure fails the returned future (and the Flow).
+    finalizerFunctions.sort(FINALIZER_ORDER);
     return FuturesTool.transformAsync(
         FuturesTool.whenAllComplete(profileFutures),
         void_ ->

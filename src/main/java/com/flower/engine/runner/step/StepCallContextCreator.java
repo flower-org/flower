@@ -718,8 +718,16 @@ public class StepCallContextCreator {
         eventCallRecord.eventCallName,
         eventCallRecord.annotation.concurrency(),
         eventCallContext);
+    validateEventPriority(
+        flowTypeRecord.flowTypeName,
+        eventCallRecord.eventCallName,
+        eventCallRecord.annotation.concurrency(),
+        eventCallRecord.annotation.finalizerPriority());
     return new EventFunction(
-        eventCallRecord.eventCallName, eventCallRecord.annotation.concurrency(), eventCallContext);
+        eventCallRecord.eventCallName,
+        eventCallRecord.annotation.concurrency(),
+        eventCallRecord.annotation.finalizerPriority(),
+        eventCallContext);
   }
 
   public EventFunction createEventContext(
@@ -757,8 +765,16 @@ public class StepCallContextCreator {
         eventRecord.eventFunctionName,
         eventRecord.annotation.concurrency(),
         eventContext);
+    validateEventPriority(
+        flowTypeRecord.flowTypeName,
+        eventRecord.eventFunctionName,
+        eventRecord.annotation.concurrency(),
+        eventRecord.annotation.finalizerPriority());
     return new EventFunction(
-        eventRecord.eventFunctionName, eventRecord.annotation.concurrency(), eventContext);
+        eventRecord.eventFunctionName,
+        eventRecord.annotation.concurrency(),
+        eventRecord.annotation.finalizerPriority(),
+        eventContext);
   }
 
   /**
@@ -786,6 +802,17 @@ public class StepCallContextCreator {
                 flowName,
                 functionOrCallName));
       }
+    }
+  }
+
+  /** finalizerPriority only applies to FINALIZERs. */
+  static void validateEventPriority(
+      String flowName, String functionOrCallName, Concurrency concurrency, int finalizerPriority) {
+    if (concurrency != Concurrency.FINALIZER && finalizerPriority != com.flower.anno.event.EventFunction.DEFAULT) {
+      throw new IllegalStateException(
+          String.format(
+              "Event Function finalizerPriority only applies to [%s], not [%s]: finalizerPriority [%d] Flow [%s] Function/Call [%s]",
+              Concurrency.FINALIZER, concurrency, finalizerPriority, flowName, functionOrCallName));
     }
   }
 
