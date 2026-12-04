@@ -540,6 +540,7 @@ Keep in mind that Flower trusts the given data beyond the checks above. The stat
 ## Startup validation and Step references
 
 Steps and Transit Functions are referenced by name, as strings: `@FlowType(firstStep = "...")`, `@StepFunction(transit = "...")`, and `@StepRef` step names (the parameter name by default). All such references, as well as parameter types, state field initialization along execution paths, etc., are validated in `flower.initialize()`, so a broken reference fails at startup, not in the middle of a Flow.
+Flows that must behave as DAGs can additionally set `@FlowType(acyclic = true)` (inherited by sub-flows): `flower.initialize()` then rejects any reachable Step cycle, any reachable `@FlowFactory` call to a non-acyclic or dynamic child Flow (including registered sub-flows), and any cycle in the Flow call graph.
 However, it's not a compile-time check: e.g. renaming a Step method in an IDE doesn't update strings that refer to it. The recommended practice is to have a unit test that registers all Flows and calls `initialize()`, which catches all such problems in CI:
 
      1 |  @Test

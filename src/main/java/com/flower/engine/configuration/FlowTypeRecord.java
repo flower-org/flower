@@ -39,6 +39,7 @@ public class FlowTypeRecord extends ContainerRecord {
   final FlowType annotation;
   public final String flowTypeName;
   String firstStepName;
+  public boolean acyclic;
   public final Optional<Class<?>> parentFlowType;
 
   public Map<String, StateFieldRecord> state;
@@ -77,6 +78,7 @@ public class FlowTypeRecord extends ContainerRecord {
     this.parentFlowType = Optional.ofNullable(parentFlowType);
     this.annotation = annotation;
     firstStepName = annotation.firstStep();
+    acyclic = annotation.acyclic();
 
     this.flowTypeName = flowTypeName;
 
@@ -235,6 +237,9 @@ public class FlowTypeRecord extends ContainerRecord {
               flowTypeName, parentFlowType));
 
     genericParameters.mergeWithParentGenericParametersRecord(parent.genericParameters);
+    if (parent.acyclic) {
+      acyclic = true;
+    }
 
     Set<String> flowFunctionNames = new HashSet<>();
     flowFunctionNames.addAll(steps.keySet());

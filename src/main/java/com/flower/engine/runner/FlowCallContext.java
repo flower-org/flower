@@ -42,6 +42,7 @@ public class FlowCallContext implements EventRunner {
 
   final String flowName;
   final Class<?> flowType;
+  final boolean acyclic;
   final ScheduledExecutorService scheduler;
   /** Whether any function of this Flow type takes an @EventBus parameter. */
   final boolean usesEventBus;
@@ -53,6 +54,7 @@ public class FlowCallContext implements EventRunner {
   public FlowCallContext(
       String flowName,
       Class<?> flowType,
+      boolean acyclic,
       Map<String, StepCallContext> stepCalls,
       String firstStepName,
       Map<Class<?>, EventProfileForFlowTypeCallContext> eventContexts,
@@ -61,6 +63,7 @@ public class FlowCallContext implements EventRunner {
       Executor functionExecutor,
       ScheduledExecutorService scheduler) {
     this.flowName = flowName;
+    this.acyclic = acyclic;
     this.functionExecutor = functionExecutor;
     this.eventExceptionReporter = eventExceptionReporter;
     this.flowStateAccessConfig = flowStateAccessConfig;

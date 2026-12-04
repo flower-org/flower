@@ -1,6 +1,7 @@
 package com.flower.engine.runner.step;
 
 import com.flower.anno.event.EventType;
+import com.flower.conf.FactoryOfFlowTypeFactories;
 import com.flower.conf.FlowId;
 import com.flower.conf.StepInfoPrm;
 import com.flower.engine.function.ParameterType;
@@ -230,6 +231,11 @@ public class StepContext implements StepCallContext {
 
   @Override
   public List<Pair<String, String>> getFlowFactories() { return flowFactories; }
+
+  @Override
+  public List<FactoryOfFlowTypeFactories<?>> getChildFlowFactories() {
+    return StepCallContext.childFlowFactories(List.of(stepFunctionCall, transitFunctionCall));
+  }
 
   @Override
   public List<Pair<String, String>> getFlowRepos() { return flowRepos; }

@@ -149,6 +149,7 @@ public class FlowCallContextCreator {
     return new FlowCallContext(
         flowTypeRecord.flowTypeName,
         flowTypeRecord.flowType,
+        flowTypeRecord.acyclic,
         stepCalls,
         firstStepName,
         eventContexts,

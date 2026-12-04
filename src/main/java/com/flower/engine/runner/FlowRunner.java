@@ -115,6 +115,7 @@ public class FlowRunner implements FlowExecCallback {
     flowTypeFactoriesList = new ArrayList<>();
     flowExecByClass = new HashMap<>();
     flowExecByName = new HashMap<>();
+    Map<Class<?>, FlowCallContext> flowCallContextByClass = new HashMap<>();
     for (FlowTypeRecord flowTypeRecord : flowConfigurationRepo.getFlowTypes()) {
       FlowCallContext flowCallContext =
           flowCallContextCreator.createFlowCallContext(
@@ -126,6 +127,7 @@ public class FlowRunner implements FlowExecCallback {
               eventExceptionReporter,
               functionExecutor);
       Class<?> flowType = flowTypeRecord.flowType;
+      flowCallContextByClass.put(flowType, flowCallContext);
       InternalFlowExec<?> flowExec = createExec(flowType, flowCallContext);
       flowExecByClass.put(flowTypeRecord.flowType, flowExec);
       flowExecByName.put(flowTypeRecord.flowTypeName, flowExec);
@@ -136,6 +138,8 @@ public class FlowRunner implements FlowExecCallback {
     }
 
     flowTypeFactoriesList.clear();
+
+    AcyclicFlowValidator.validate(flowCallContextByClass);
   }
 
   private <T> InternalFlowExec<T> createExec(Class<T> flowType, FlowCallContext flowCallContext) {

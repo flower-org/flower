@@ -70,13 +70,16 @@ public class FlowTypeFactoryParameterCreator extends ParameterCreator {
         flowTypeRecord.flowTypeName,
         functionOrCallName);
 
+    @Nullable final Class<?> declaringFlowType;
     if (parameterOverrideFromCall == null) {
       flowFactoryAnnotation = Preconditions.checkNotNull(baseParameter.flowFactoryAnnotation);
       genericParameterType = baseParameter.genericParameterType;
+      declaringFlowType = baseParameter.flowType;
     } else {
       flowFactoryAnnotation =
           Preconditions.checkNotNull(parameterOverrideFromCall.flowFactoryAnnotation);
       genericParameterType = parameterOverrideFromCall.genericParameterType;
+      declaringFlowType = parameterOverrideFromCall.flowType;
     }
 
     boolean dynamic = flowFactoryAnnotation.dynamic();
@@ -96,6 +99,7 @@ public class FlowTypeFactoryParameterCreator extends ParameterCreator {
             flowTypeRecord.flowTypeName,
             functionOrCallName,
             parameterName,
+            declaringFlowType,
             flowRunner,
             dynamic,
             (ParameterizedType) genericParameterType);
