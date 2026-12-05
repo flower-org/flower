@@ -2,6 +2,7 @@ package com.flower.engine.runner.step;
 
 import com.flower.conf.FactoryOfFlowTypeFactories;
 import com.flower.conf.FlowId;
+import com.flower.conf.ResumedPrm;
 import com.flower.conf.StepInfoPrm;
 import com.flower.engine.function.FunctionCallParameter;
 import com.flower.engine.function.ParameterType;
@@ -83,6 +84,7 @@ public interface StepCallContext {
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
       @Nullable FlowEventBus eventBus,
+      ResumedPrm resumed,
       Executor functionExecutor);
 
   StepParameterInitProfile stepParameterInitProfile();

@@ -82,15 +82,21 @@ public class FlowCallContext implements EventRunner {
 
   <T> FlowImpl<T> createFlow(FlowId id, T flowState)
       throws IllegalAccessException, InstantiationException, InvocationTargetException {
-    return createFlow(id, flowState, Map.of(), firstStepName);
+    return createFlow(id, flowState, Map.of(), firstStepName, false);
   }
 
   /**
    * Creates a Flow instance at {@code currentStep}, with the given EventProfile states; EventProfiles not in
    * {@code givenEventProfileStates} get fresh instances.
+   *
+   * @param resumed whether the Flow is started with FlowResumer, sets its @Resumed flag
    */
   <T> FlowImpl<T> createFlow(
-      FlowId id, T flowState, Map<Class<?>, Object> givenEventProfileStates, String currentStep)
+      FlowId id,
+      T flowState,
+      Map<Class<?>, Object> givenEventProfileStates,
+      String currentStep,
+      boolean resumed)
       throws IllegalAccessException, InstantiationException, InvocationTargetException {
     flowStateAccessConfig.verifyInitializedOnCreation(
         flowState, String.format("Flow [%s]", flowName));
@@ -119,7 +125,8 @@ public class FlowCallContext implements EventRunner {
         currentStep,
         flowState,
         eventProfileStates,
-        usesEventBus ? new FlowEventBus(scheduler) : null);
+        usesEventBus ? new FlowEventBus(scheduler) : null,
+        resumed);
   }
 
   static Object newEventProfileState(Class<?> eventProfileContainerType)
@@ -233,6 +240,7 @@ public class FlowCallContext implements EventRunner {
                         flow,
                         flow,
                         flow.getEventBus(),
+                        flow.getResumed(),
                         functionExecutor),
                 scheduler);
       }

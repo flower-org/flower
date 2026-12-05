@@ -13,7 +13,9 @@ import java.lang.annotation.Target;
  * Marks a Flow type or an EventProfile type as persistable. Types without it can't be persisted.
  *
  * <p>Only {@code @State} fields annotated with {@link Persist} are saved. Other fields aren't: after a resume
- * they hold the value set by the type's no-arg constructor, so they must be {@code @Nullable} or primitive.
+ * they hold the value set by the type's no-arg constructor, so they must be {@code @Nullable}, primitive, or
+ * initialized on creation (e.g. {@code final Runtime runtime = new Runtime();}, a holder of runtime state
+ * restored with {@code @Resumed}).
  * Every EventProfile attached to a persistent Flow must be {@code @Persistent} as well, even if it saves no
  * fields.
  *

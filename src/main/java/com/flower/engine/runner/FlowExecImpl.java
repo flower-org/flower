@@ -117,6 +117,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
         flowState,
         Map.of(),
         flowCallContext.firstStepName,
+        false,
         (flow, settableFlowFuture) ->
             transitionToNextStep(
                 flow,
@@ -140,12 +141,13 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
       T flowState,
       Map<Class<?>, Object> eventProfileStates,
       String currentStep,
+      boolean resumed,
       FlowStart<T> start) {
     FlowImpl<T> flow_ = null;
     CompletableFuture<T> checkReturnValue;
     try {
       final FlowImpl<T> flow =
-          flow_ = flowCallContext.createFlow(flowId, flowState, eventProfileStates, currentStep);
+          flow_ = flowCallContext.createFlow(flowId, flowState, eventProfileStates, currentStep, resumed);
 
       CompletableFuture<T> settableFlowFuture = new CompletableFuture<>();
       //Recursive flow execution routine, executes the flow
@@ -222,6 +224,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
             flowState,
             resume.eventProfileStates(),
             flowCallContext.firstStepName,
+            true,
             (flow, settable) ->
                 transitionToNextStep(
                     flow,
@@ -240,6 +243,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
         flowState,
         resume.eventProfileStates(),
         step,
+        true,
         (flow, settable) -> {
           flow.setStepInfo(flowCallContext.getStep(step).getStepInfo());
           switch (after) {

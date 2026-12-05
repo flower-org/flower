@@ -275,6 +275,28 @@ The corresponding function parameter must be of type `java.util.concurrent.Execu
 Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
 The corresponding function parameter must be of type `com.flower.eventbus.FlowEventBus`.
 
+- **@Resumed**: Injects the resumed flag (`ResumedPrm`) of the current Flow instance. It is set when the Flow is started with `FlowResumer.resume(...)` (see [Resuming a Flow from an Event boundary](#resuming-a-flow-from-an-event-boundary)), before any of its functions run, and never set for a normal run. Persisted state is restored on resume, runtime state (connections, caches, subscriptions, non-`@Persist` fields) isn't: `isResumed()` tells a function to rebuild it, `reset()` clears the flag once that's done. Prefer `restore(Runnable)`: it runs the restorer only if the flag is set, clears the flag only if the restorer succeeds (so a failure is retried by the next call), and is thread-safe - concurrent calls wait for the running restorer instead of seeing half-restored state. One flag per Flow instance, shared by all its Step and Transit Functions. `ResumedPrm.of(boolean)` creates a standalone flag, e.g. to unit-test a Step Function.
+Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
+The corresponding function parameter must be of type `com.flower.conf.ResumedPrm`.
+
+  A Flow can be resumed at any Step, so every Step that needs runtime state must be able to restore it. Keep runtime state in one holder object, created with the Flow state and passed as `@In`, and restore it through one helper that those Steps call:
+
+  ```java
+  @State final Runtime runtime = new Runtime(); // never null, even on resume; its contents are runtime-only
+
+  @StepFunction(transit = "afterPlaceOrder")
+  static void placeOrder(@In Runtime runtime, @Resumed ResumedPrm resumed /* , ... */) {
+    ensureRuntime(runtime, resumed);
+    // ... use runtime.client
+  }
+
+  static void ensureRuntime(Runtime runtime, ResumedPrm resumed) {
+    resumed.restore(() -> runtime.client = createClient());
+  }
+  ```
+
+  The holder is initialized on creation, so it passes the [null-safety check](#state-field-initialization-null-safety-check) for every Step, and no `@Out` / `@InOut` is needed to restore it. Avoid separate runtime fields that an earlier Step initializes: the null-safety check assumes that Step ran, which isn't true for a Flow resumed past it.
+
 The following parameters can be used only in `@StepFunction` and `@SimpleStepFunction`.
 
 - **@FlowRepo**: Represents a reference to a Flow repository to query `FlowFuture`-s. 
@@ -525,6 +547,8 @@ All `EventType`s are supported. Besides the state, each needs exactly the data t
 | `FLOW_EXCEPTION` | `flowException` | nothing: the Flow fails with it |
 
 `resume(...)` throws `IllegalArgumentException` if the data doesn't fit the Flow type and the Event: an unknown Step, missing or extra data, a step exception for a Transit Function that doesn't catch exceptions, an EventProfile not attached to the Flow, or a FlowId that is already running. See `FlowResume` for details.
+
+A resumed Flow has its `@Resumed` flag set (see [Flower engine parameters](#flower-engine-parameters)), so its Step and Transit Functions can tell that runtime state has to be restored, and restore it once with `restore(...)`.
 
 ### Uses
 

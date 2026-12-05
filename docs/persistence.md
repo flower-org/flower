@@ -119,7 +119,10 @@ an Event boundary"). The persistence layer then:
 2. Calls `resume` with `FlowResume.after(resumePoint.eventType(), state)`, the restored `FlowId`, `step`,
    and for `AFTER_STEP` the Transition to `nextStep` with the remaining delay `max(0, executeAt - now)`.
 3. Possibly fires a `FLOW_RESUMED` Event first, so profiles can re-create transient resources. Not in the
-   engine yet: `resume` is a pure continuation.
+   engine yet: `resume` is a pure continuation. Instead, a resumed Flow has its `@Resumed` flag
+   (`ResumedPrm`) set: its Step and Transit Functions re-create runtime state with `restore(...)`, which
+   runs once and clears the flag on success (see the README, "Flower engine parameters"). EventProfiles
+   don't get the flag.
 
 ### At-least-once
 
@@ -183,8 +186,9 @@ class Metrics { ... }
 - **`@Persist(serializer = ...)`** on a `@State` field: the field is saved, with the given `FieldSerializer`
   (default: `JsonFieldSerializer`). `@Persist` on a field without `@State` is an error.
 - **Fields without `@Persist` are not saved.** After resume they hold whatever the type's no-arg
-  constructor sets, so they must be `@Nullable` or primitive. An EventProfile without `@Persist` fields is
-  simply re-created on resume.
+  constructor sets, so they must be `@Nullable`, primitive, or initialized on creation (e.g. a
+  `final Runtime runtime = new Runtime();` holder of runtime state, restored with `@Resumed`, see the
+  README). An EventProfile without `@Persist` fields is simply re-created on resume.
 - **No-arg constructor.** The layer creates state objects itself and sets the saved fields by reflection,
   so `@Persistent` types need a no-arg constructor (it may be private). EventProfiles already need one.
 - **Record keys:** `@FlowType(name)` / `@EventProfileContainer(name)` for types, `@State(name)` for fields,
@@ -252,7 +256,7 @@ Minimal changes to `flower` that the persistence module builds on. Everything el
 | H1 | ~~State serializers~~: not a core hook, serialization belongs to the persistence layer | core stubs removed; see [Serialization](#serialization) |
 | H2 | Checkpoint hook: the engine builds a `FlowCheckpoint` at the points above and passes it to a `FlowCheckpointer` (see below), awaiting its future | none |
 | H3 | Abandon outcome: a checkpoint failure with `FlowAbandonedException` stops the Flow without `FLOW_EXCEPTION` events; `FlowRunner.activeFlows` cleaned up | FINALIZER failure fails the Flow |
-| H4 | Resume a Flow from a given point | done: `Flower.getFlowResumer(...).resume(FlowResume)` starts a Flow right after any `EventType`; no `FLOW_RESUMED` Event yet |
+| H4 | Resume a Flow from a given point | done: `Flower.getFlowResumer(...).resume(FlowResume)` starts a Flow right after any `EventType`, with the `@Resumed` flag set; no `FLOW_RESUMED` Event yet |
 | H5 | `runFlow(flow, startupDelay)` / `runChildFlow(..., delay)` | throw `UnsupportedOperationException` |
 | H6 | Deterministic child `FlowId`s and `FlowRepoPrm.getFlowFuture` fallback to the store (see [Child Flows](#child-flows)) | random ids, in-memory futures only |
 | H7 | `Flower.shutdown(graceful)`: stop starting new Step iterations, let running ones reach their checkpoint | none |

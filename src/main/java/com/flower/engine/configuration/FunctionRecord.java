@@ -149,7 +149,7 @@ public class FunctionRecord {
       // Flower Parameter annotation is required
       throw new AnnotationFormatError(
           String.format(
-              "Function %s. Parameter %s should be annotated as one of [@In, @Out, @InOut, @Exec, @EventBus, @StepRef, @Terminal, @InRet, @InRetOrException, @FlowFactory, @FlowRepo, @EventInfo, @FlowInfo, @StepInfo, @TransitionInfo, @FlowException]",
+              "Function %s. Parameter %s should be annotated as one of [@In, @Out, @InOut, @Exec, @EventBus, @Resumed, @StepRef, @Terminal, @InRet, @InRetOrException, @FlowFactory, @FlowRepo, @EventInfo, @FlowInfo, @StepInfo, @TransitionInfo, @FlowException]",
               physicalFunctionName, prm.getName()));
     }
 

@@ -2,6 +2,7 @@ package com.flower.engine.runner.callfunc;
 
 import com.flower.anno.event.EventType;
 import com.flower.conf.FlowId;
+import com.flower.conf.ResumedPrm;
 import com.flower.conf.Transition;
 import com.flower.engine.function.ParameterType;
 import com.flower.engine.runner.event.EventParametersProvider;
@@ -26,6 +27,7 @@ public class FunctionCallState {
             ParameterType.OUT,
             ParameterType.IN_OUT,
             ParameterType.EXEC,
+            ParameterType.RESUMED,
             ParameterType.EVENT_BUS,
             ParameterType.FLOW_REPO,
             ParameterType.CHILD_FLOW_FACTORY_REF)),
@@ -36,6 +38,7 @@ public class FunctionCallState {
             ParameterType.OUT,
             ParameterType.IN_OUT,
             ParameterType.EXEC,
+            ParameterType.RESUMED,
             ParameterType.EVENT_BUS,
             ParameterType.STEP_REF,
             ParameterType.TERMINAL,
@@ -49,6 +52,7 @@ public class FunctionCallState {
             ParameterType.OUT,
             ParameterType.IN_OUT,
             ParameterType.EXEC,
+            ParameterType.RESUMED,
             ParameterType.EVENT_BUS,
             ParameterType.STEP_REF,
             ParameterType.TERMINAL,
@@ -60,6 +64,7 @@ public class FunctionCallState {
             ParameterType.OUT,
             ParameterType.IN_OUT,
             ParameterType.EXEC,
+            ParameterType.RESUMED,
             ParameterType.EVENT_BUS,
             ParameterType.FLOW_REPO,
             ParameterType.CHILD_FLOW_FACTORY_REF,
@@ -106,6 +111,9 @@ public class FunctionCallState {
   /** Step / Transit / StepAndTransit: null if the Flow type doesn't use @EventBus. */
   @Nullable public final FlowEventBus eventBus;
 
+  /** Step / Transit / StepAndTransit: the Flow's resumed flag. */
+  @Nullable public final ResumedPrm resumed;
+
   /** Transit: value returned by the step function. */
   @Nullable public final Object stepReturnValue;
 
@@ -126,6 +134,7 @@ public class FunctionCallState {
       @Nullable FlowId flowId,
       @Nullable String returnValueToFlowParameterName,
       @Nullable FlowEventBus eventBus,
+      @Nullable ResumedPrm resumed,
       @Nullable Object stepReturnValue,
       @Nullable Throwable stepException,
       @Nullable StateAccess flowStateAccess,
@@ -138,6 +147,7 @@ public class FunctionCallState {
     this.flowId = flowId;
     this.returnValueToFlowParameterName = returnValueToFlowParameterName;
     this.eventBus = eventBus;
+    this.resumed = resumed;
     this.stepReturnValue = stepReturnValue;
     this.stepException = stepException;
     this.flowStateAccess = flowStateAccess;
@@ -151,13 +161,15 @@ public class FunctionCallState {
       FlowId flowId,
       StateAccess flowStateAccess,
       @Nullable String returnValueToFlowParameterName,
-      @Nullable FlowEventBus eventBus) {
+      @Nullable FlowEventBus eventBus,
+      ResumedPrm resumed) {
     return new FunctionCallState(
         Kind.STEP,
         flowStateAccess,
         flowId,
         returnValueToFlowParameterName,
         eventBus,
+        resumed,
         null,
         null,
         null,
@@ -170,13 +182,15 @@ public class FunctionCallState {
   public static FunctionCallState forTransit(
       StateAccess flowStateAccess,
       @Nullable Object stepReturnValue,
-      @Nullable FlowEventBus eventBus) {
+      @Nullable FlowEventBus eventBus,
+      ResumedPrm resumed) {
     return new FunctionCallState(
         Kind.TRANSIT,
         flowStateAccess,
         null,
         null,
         eventBus,
+        resumed,
         stepReturnValue,
         null,
         null,
@@ -187,13 +201,17 @@ public class FunctionCallState {
   }
 
   public static FunctionCallState forTransitOnException(
-      StateAccess flowStateAccess, Throwable stepException, @Nullable FlowEventBus eventBus) {
+      StateAccess flowStateAccess,
+      Throwable stepException,
+      @Nullable FlowEventBus eventBus,
+      ResumedPrm resumed) {
     return new FunctionCallState(
         Kind.TRANSIT_ON_EXCEPTION,
         flowStateAccess,
         null,
         null,
         eventBus,
+        resumed,
         null,
         stepException,
         null,
@@ -204,13 +222,17 @@ public class FunctionCallState {
   }
 
   public static FunctionCallState forStepAndTransit(
-      FlowId flowId, StateAccess flowStateAccess, @Nullable FlowEventBus eventBus) {
+      FlowId flowId,
+      StateAccess flowStateAccess,
+      @Nullable FlowEventBus eventBus,
+      ResumedPrm resumed) {
     return new FunctionCallState(
         Kind.STEP_AND_TRANSIT,
         flowStateAccess,
         flowId,
         null,
         eventBus,
+        resumed,
         null,
         null,
         null,
@@ -230,6 +252,7 @@ public class FunctionCallState {
     return new FunctionCallState(
         Kind.EVENT,
         eventProfileStateAccess,
+        null,
         null,
         null,
         null,

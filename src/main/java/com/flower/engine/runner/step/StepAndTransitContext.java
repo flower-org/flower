@@ -3,6 +3,7 @@ package com.flower.engine.runner.step;
 import com.flower.anno.event.EventType;
 import com.flower.conf.FactoryOfFlowTypeFactories;
 import com.flower.conf.FlowId;
+import com.flower.conf.ResumedPrm;
 import com.flower.conf.StepInfoPrm;
 import com.flower.engine.function.ParameterType;
 import com.flower.engine.runner.callfunc.FunctionCallContext;
@@ -102,6 +103,7 @@ public class StepAndTransitContext implements StepCallContext {
       EventContext eventContext,
       EventParametersProvider eventParametersProvider,
       @Nullable FlowEventBus eventBus,
+      ResumedPrm resumed,
       Executor functionExecutor) {
     EventType after = start.after();
 
@@ -109,7 +111,8 @@ public class StepAndTransitContext implements StepCallContext {
     if (after == null || after == EventType.BEFORE_EXEC) {
       ObjectStateAccess stateAccess = new ObjectStateAccess(flowState, flowStateAccessConfig);
       FunctionCallState callState =
-          FunctionCallState.forStepAndTransit(flowId, stateAccess, eventBus);
+          FunctionCallState.forStepAndTransit(
+              flowId, stateAccess, eventBus, resumed);
 
       CompletableFuture<Void> beforeExec =
           after == null

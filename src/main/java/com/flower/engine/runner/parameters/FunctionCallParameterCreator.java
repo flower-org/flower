@@ -6,6 +6,7 @@ import com.flower.anno.params.common.Exec;
 import com.flower.anno.params.common.In;
 import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
+import com.flower.anno.params.common.Resumed;
 import com.flower.anno.params.events.EventInfo;
 import com.flower.anno.params.events.FlowException;
 import com.flower.anno.params.events.FlowInfo;
@@ -19,6 +20,7 @@ import com.flower.anno.params.transit.InRetOrException;
 import com.flower.anno.params.transit.StepRef;
 import com.flower.anno.params.transit.Terminal;
 import com.flower.conf.FlowInfoPrm;
+import com.flower.conf.ResumedPrm;
 import com.flower.conf.StepInfoPrm;
 import com.flower.conf.Transition;
 import com.flower.engine.configuration.FlowTypeRecord;
@@ -77,6 +79,9 @@ public class FunctionCallParameterCreator {
                 EventBus.class,
                 new FixedTypeParameterCreator(ParameterType.EVENT_BUS, FlowEventBus.class, null))
             .put(
+                Resumed.class,
+                new FixedTypeParameterCreator(ParameterType.RESUMED, ResumedPrm.class, null))
+            .put(
                 EventInfo.class,
                 new FixedTypeParameterCreator(ParameterType.EVENT_INFO, EventType.class, null))
             .put(
@@ -117,7 +122,7 @@ public class FunctionCallParameterCreator {
     if (parameterCreator == null) {
       throw new IllegalStateException(
           String.format(
-              "Parameter must be annotated with one of [@In, @Out, @InOut, @Exec, @EventBus, @StepRef, @Terminal, @InRet, @InRetOrException, @FlowFactory, @FlowRepo, @InFromFlow, @EventInfo, @FlowInfo, @StepInfo, @TransitionInfo, @FlowException]. Flow [%s] ParameterName [%s]",
+              "Parameter must be annotated with one of [@In, @Out, @InOut, @Exec, @EventBus, @Resumed, @StepRef, @Terminal, @InRet, @InRetOrException, @FlowFactory, @FlowRepo, @InFromFlow, @EventInfo, @FlowInfo, @StepInfo, @TransitionInfo, @FlowException]. Flow [%s] ParameterName [%s]",
               flowTypeRecord.flowTypeName, functionParameter.name));
     }
 

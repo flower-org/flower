@@ -14,6 +14,7 @@ public enum ParameterType {
   IN_OUT,
   EXEC,
   EVENT_BUS, // Special object - per Flow instance FlowEventBus, resolved at call time
+  RESUMED, // Special object - per Flow instance conf.ResumedPrm, resolved at call time
 
   // ======= BEGIN Exec-specific =======
   CHILD_FLOW_FACTORY_REF, // Special object FlowTypeFactory

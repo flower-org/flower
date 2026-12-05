@@ -3,6 +3,7 @@ package com.flower.engine;
 import com.flower.conf.Flow;
 import com.flower.conf.FlowId;
 import com.flower.conf.FlowInfoPrm;
+import com.flower.conf.ResumedPrm;
 import com.flower.conf.StepInfoPrm;
 import com.flower.engine.runner.event.EventContext;
 import com.flower.engine.runner.event.EventParametersProvider;
@@ -18,6 +19,7 @@ public class FlowImpl<T> implements Flow<T>, EventContext, EventParametersProvid
   final FlowId id;
 
   final FlowInfo flowInfo;
+  final ResumedPrm resumed;
   final T state;
   final AtomicReference<Optional<String>> status;
   final AtomicReference<String> currentStep;
@@ -41,8 +43,10 @@ public class FlowImpl<T> implements Flow<T>, EventContext, EventParametersProvid
       String currentStep,
       T state,
       Map<Class<?>, Object> eventProfileStates,
-      @Nullable FlowEventBus eventBus) {
+      @Nullable FlowEventBus eventBus,
+      boolean resumed) {
     this.id = id;
+    this.resumed = ResumedPrm.of(resumed);
     this.flowInfo = new FlowInfo(id, flowName, flowType);
     this.status = new AtomicReference<>(status);
     this.currentStep = new AtomicReference<>(currentStep);
@@ -96,6 +100,11 @@ public class FlowImpl<T> implements Flow<T>, EventContext, EventParametersProvid
   @Override
   public FlowInfoPrm getFlowInfo() {
     return flowInfo;
+  }
+
+  /** This Flow instance's resumed flag, injected into Flow functions via @Resumed. */
+  public ResumedPrm getResumed() {
+    return resumed;
   }
 
   @Override

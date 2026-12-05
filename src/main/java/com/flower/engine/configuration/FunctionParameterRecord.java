@@ -5,6 +5,7 @@ import com.flower.anno.params.common.Exec;
 import com.flower.anno.params.common.In;
 import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
+import com.flower.anno.params.common.Resumed;
 import com.flower.anno.params.events.EventInfo;
 import com.flower.anno.params.events.FlowException;
 import com.flower.anno.params.events.FlowInfo;
@@ -29,6 +30,7 @@ public class FunctionParameterRecord {
   @Nullable public InOut inOutAnnotation = null;
   @Nullable public Exec execAnnotation = null;
   @Nullable public EventBus eventBusAnnotation = null;
+  @Nullable public Resumed resumedAnnotation = null;
 
   @Nullable public InFromFlow inFromFlowAnnotation = null;
 
