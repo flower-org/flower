@@ -5,6 +5,7 @@ import com.flower.conf.FlowExec;
 import com.flower.conf.FlowResume;
 import com.flower.conf.FlowResumer;
 import com.flower.conf.FlowerEngine;
+import com.flower.conf.MermaidOptions;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.engine.runner.FlowRunner;
 import com.flower.executor.TaskCheckingExecutor;
@@ -57,6 +58,50 @@ public class Flower implements FlowerEngine {
   public void registerFlow(final Class<?>... flowTypes) {
     for (Class<?> flowType : flowTypes) {
       flowConfigurationRepo.registerFlowType(flowType);
+    }
+  }
+
+  /**
+   * Registers {@code flowTypes} and, recursively, everything they need to initialize: the Flows,
+   * EventProfiles and Global Function containers referenced from their annotations ({@code
+   * @EventProfiles}, {@code @StepCall}, {@code @TransitCall}, {@code @EventCall}, {@code
+   * @FlowType(extendz)}, ...) and their function parameter types ({@code FlowFactoryPrm<ChildFlow>},
+   * {@code FlowRepoPrm<OtherFlow>}, ...). Types already registered are skipped, so it can be combined
+   * with the other {@code register} methods.
+   *
+   * <p>Not discovered: default EventProfiles (see {@link #registerEventProfile(Class, boolean)}), and
+   * child Flows only known at runtime (a dynamic {@code @FlowFactory} with a type variable).
+   */
+  public void registerFlowWithDependencies(final Class<?>... flowTypes) {
+    for (Class<?> flowType : flowTypes) {
+      flowConfigurationRepo.registerFlowTypeWithDependencies(flowType);
+    }
+  }
+
+  /**
+   * Builds the Mermaid diagram of {@code flowType}, with a temporary Flower that has {@code flowType}
+   * {@link #registerFlowWithDependencies registered with its dependencies}; the diagram is a {@code
+   * ```mermaid} Markdown block. E.g. to print the diagram of a Flow, add to its class:
+   *
+   * <pre>{@code
+   * public static void main(String[] args) {
+   *   System.out.println(com.flower.engine.Flower.buildMermaidGraph(java.lang.invoke.MethodHandles.lookup().lookupClass()));
+   * }
+   * }</pre>
+   */
+  public static String buildMermaidGraph(Class<?> flowType) {
+    return buildMermaidGraph(flowType, MermaidOptions.DEFAULT);
+  }
+
+  /** {@link #buildMermaidGraph(Class)} with the given diagram options. */
+  public static String buildMermaidGraph(Class<?> flowType, MermaidOptions options) {
+    Flower flower = new Flower();
+    try {
+      flower.registerFlowWithDependencies(flowType);
+      flower.initialize();
+      return flower.getFlowExec(flowType).buildMermaidGraph(false, options);
+    } finally {
+      flower.shutdownScheduler();
     }
   }
 

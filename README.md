@@ -11,6 +11,8 @@ Flower is a lightweight workflow engine.
 
 [Example: Initializing Flower and running an instance of "Hello world" flow](#example-2-initializing-flower-and-running-an-instance-of-hello-world-flow)
 
+[Printing a Flow diagram](#printing-a-flow-diagram)
+
 [Flows and Steps](#flows-and-steps)
 
 [Step Function and Transit Function](#step-function-and-transit-function)
@@ -116,6 +118,21 @@ In the following example we initialize Flower engine by registering HelloWorldFl
     10 |    assertEquals(state.hello, "Hello");
     11 |    assertEquals(state.world, " world!");
     12 |  }
+
+
+## Printing a Flow diagram
+
+`flower.getFlowExec(MyFlow.class).buildMermaidGraph(false)` returns the Flow's diagram as a ```` ```mermaid ```` block, which GitHub and most Markdown viewers render.
+
+To print the diagram of any Flow, paste the following `main` into its class and run it: no edits or imports are needed. It prints the diagram to stdout, so `> MyFlow.md` saves it as a Markdown file.
+
+```java
+  public static void main(String[] args) {
+    System.out.println(com.flower.engine.Flower.buildMermaidGraph(java.lang.invoke.MethodHandles.lookup().lookupClass()));
+  }
+```
+
+`Flower.buildMermaidGraph(Class)` (or `buildMermaidGraph(Class, MermaidOptions)`) uses a temporary Flower, and registers the Flow with `registerFlowWithDependencies`. That method is also available on its own: Flower can only initialize a Flow when everything it uses is registered, so it registers, recursively, the Flows, EventProfiles and Global Function containers referenced from the Flow's annotations (`@EventProfiles`, `@StepCall`, `@TransitCall`, `@EventCall`, `@FlowType(extendz)`, ...) and function parameter types (`FlowFactoryPrm<ChildFlow>`, `FlowRepoPrm<OtherFlow>`, ...). Types already registered are skipped, so it can be combined with the other `register` methods. Not discovered: default EventProfiles (registered with `registerEventProfile(type, true)`), and child Flows only known at runtime (a dynamic `@FlowFactory` with a type variable, e.g. `FlowFactoryPrm<FLOW>`); neither is needed to draw the diagram.
 
 
 ## Flows and Steps

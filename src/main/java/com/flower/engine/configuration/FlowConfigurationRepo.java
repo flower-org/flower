@@ -5,12 +5,16 @@ import com.flower.anno.flow.FlowType;
 import com.flower.anno.flow.GlobalFunctionContainer;
 import com.google.common.collect.ImmutableList;
 import java.lang.annotation.AnnotationFormatError;
+import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Deque;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import javax.annotation.Nullable;
 import org.apache.commons.lang3.StringUtils;
 
@@ -73,6 +77,35 @@ public class FlowConfigurationRepo {
 
     globalFunctionContainerByClass.put(globalFunctionContainerType, globalFunctionContainerRecord);
     globalFunctionContainerByName.put(globalFunctionContainerName, globalFunctionContainerRecord);
+  }
+
+  /**
+   * Register Flow Type, and the Flow Types, Event Profile Containers and Global Function Containers it
+   * refers to, recursively (see {@link FlowDependencies}). Types already registered are skipped.
+   *
+   * @param flowType Flow Type class
+   */
+  public void registerFlowTypeWithDependencies(final Class<?> flowType) {
+    if (!flowType.isAnnotationPresent(FlowType.class))
+      throw new AnnotationFormatError("Flow Type must be annotated with @FlowType");
+
+    Deque<Class<?>> toVisit = new ArrayDeque<>();
+    toVisit.push(flowType);
+    Set<Class<?>> visited = new HashSet<>();
+    while (!toVisit.isEmpty()) {
+      Class<?> type = toVisit.pop();
+      if (!visited.add(type)) continue;
+
+      if (type.isAnnotationPresent(FlowType.class) && !flowTypeByClass.containsKey(type))
+        registerFlowType(type);
+      if (type.isAnnotationPresent(EventProfileContainer.class)
+          && !eventProfileContainerByClass.containsKey(type)) registerEventProfileContainer(type);
+      if (type.isAnnotationPresent(GlobalFunctionContainer.class)
+          && !globalFunctionContainerByClass.containsKey(type))
+        registerGlobalFunctionContainer(type);
+
+      toVisit.addAll(FlowDependencies.referencedBy(type));
+    }
   }
 
   /**
