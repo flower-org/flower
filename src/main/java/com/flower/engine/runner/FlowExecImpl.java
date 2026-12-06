@@ -20,7 +20,6 @@ import com.flower.engine.runner.step.InternalTransition;
 import com.flower.engine.runner.step.StepCallContext;
 import com.flower.engine.runner.step.StepStart;
 import com.flower.engine.runner.step.TransitionImpl;
-import com.flower.utilities.FlowerException;
 import com.flower.utilities.FutureCombiner;
 import com.flower.utilities.FuturesTool;
 import com.google.common.base.Preconditions;
@@ -120,11 +119,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
         false,
         (flow, settableFlowFuture) ->
             transitionToNextStep(
-                flow,
-                flowCallContext.runFirstStep(flow).getRight(),
-                flowCallContext.flowName,
-                flowCallContext.firstStepName,
-                settableFlowFuture));
+                flow, flowCallContext.runFirstStep(flow).getRight(), settableFlowFuture));
   }
 
   /** Runs the Flow from where {@code start} puts it, until it completes {@code settableFlowFuture}. */
@@ -227,11 +222,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
             true,
             (flow, settable) ->
                 transitionToNextStep(
-                    flow,
-                    flowCallContext.enterStep(flow, flowCallContext.firstStepName),
-                    flowCallContext.flowName,
-                    flowCallContext.firstStepName,
-                    settable));
+                    flow, flowCallContext.enterStep(flow, flowCallContext.firstStepName), settable));
       default:
         break;
     }
@@ -257,12 +248,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
                   after == EventType.BEFORE_STEP
                       ? StepStart.BEGINNING
                       : new StepStart(after, resume.stepReturnValue(), resume.stepException(), transition);
-              transitionToNextStep(
-                  flow,
-                  flowCallContext.runStep(flow, step, stepStart),
-                  flowCallContext.flowName,
-                  step,
-                  settable);
+              transitionToNextStep(flow, flowCallContext.runStep(flow, step, stepStart), settable);
           }
         });
   }
@@ -410,7 +396,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
   }
 
   static String transitionTarget(InternalTransition transition) {
-    return transition.isTerminal() ? END : Preconditions.checkNotNull(transition.getStepName());
+    return transition.isTerminal() ? END : Preconditions.checkNotNull(transition.stepName());
   }
 
   static @Nullable String edgeNote(MermaidOptions options, @Nullable String note) {
@@ -639,9 +625,9 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
     return String.format("%s %s|%s| %s{{%s}}", left, FLOW_REPO_LINK_END, label(note), right, right);
   }
 
-  CompletableFuture<T> runEventsForLastStep(FlowImpl<T> flowInstance) {
+  CompletableFuture<T> runEventsForLastStep(FlowImpl<T> flowInstance, InternalTransition transition) {
     return FuturesTool.transform(
-        flowCallContext.runEvents(EventType.AFTER_STEP, flowInstance, flowInstance, null, null),
+        flowCallContext.runEvents(EventType.AFTER_STEP, flowInstance, flowInstance, transition, null),
         void_ -> flowInstance.getState(),
         scheduler);
   }
@@ -649,21 +635,14 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
   void transitionToNextStep(
       FlowImpl<T> flowInstance,
       CompletableFuture<InternalTransition> stepCallFuture,
-      String flowTypeName,
-      String stepName,
       CompletableFuture<T> settableFuture) {
     CompletableFuture<Void> unused =
         FuturesTool.whenAllCompleteRun(
             List.of(stepCallFuture),
             () -> {
               try {
-                InternalTransition transition = stepCallFuture.get();
-                if (transition == null) {
-                  throw new FlowerException(
-                      String.format("Step [%s] of Flow type [%s] provided `null` Transition object.",
-                              stepName, flowTypeName));
-                }
-
+                // Never null: invokeTransitFunction and FlowResume validation reject null Transitions
+                InternalTransition transition = Preconditions.checkNotNull(stepCallFuture.get());
                 continueWithTransition(flowInstance, transition, false, settableFuture);
               } catch (ExecutionException e) {
                 settableFuture.completeExceptionally(e.getCause() != null ? e.getCause() : e);
@@ -689,9 +668,9 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
       CompletableFuture<T> afterStep =
           afterStepFired
               ? CompletableFuture.completedFuture(flowInstance.getState())
-              : runEventsForLastStep(flowInstance);
+              : runEventsForLastStep(flowInstance, transition);
       FuturesTool.assignSettableFuture(
-          thenDelay(afterStep, transition.getDelay()), settableFuture, scheduler);
+          thenDelay(afterStep, transition.delay()), settableFuture, scheduler);
     } else {
       transitionToNextStep0(flowInstance, transition, afterStepFired, settableFuture);
     }
@@ -706,9 +685,9 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
       InternalTransition transition,
       boolean afterStepFired,
       CompletableFuture<T> settableFuture) {
-    String nextStepName = Preconditions.checkNotNull(transition.getStepName());
+    String nextStepName = Preconditions.checkNotNull(transition.stepName());
     boolean stepChanges = !flowInstance.getCurrentStep().equals(nextStepName);
-    Duration delay = transition.getDelay();
+    Duration delay = transition.delay();
 
     if (!stepChanges && delay == null) {
       runNextStep(flowInstance, nextStepName, false, settableFuture);
@@ -717,7 +696,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
 
     CompletableFuture<Void> afterStep =
         stepChanges && !afterStepFired
-            ? flowCallContext.runEvents(EventType.AFTER_STEP, flowInstance, flowInstance, null, null)
+            ? flowCallContext.runEvents(EventType.AFTER_STEP, flowInstance, flowInstance, transition, null)
             : CompletableFuture.completedFuture(null);
     CompletableFuture<Void> nextStepStarted =
         FuturesTool.transform(
@@ -759,8 +738,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
             ? flowCallContext.enterStep(flowInstance, nextStepName)
             : flowCallContext.runStep(flowInstance, nextStepName);
 
-    transitionToNextStep(
-        flowInstance, stepCallFuture, flowCallContext.flowName, nextStepName, settableFuture);
+    transitionToNextStep(flowInstance, stepCallFuture, settableFuture);
   }
 
   public Class<T> getFlowType() {

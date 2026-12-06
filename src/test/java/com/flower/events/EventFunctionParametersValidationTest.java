@@ -110,16 +110,12 @@ public class EventFunctionParametersValidationTest {
   }
 
   @Test
-  void failedTransitBindings8Test() {
+  void transitionInfoAllowedInAfterStepTest() {
     Flower flower = new Flower();
     flower.registerFlow(E1_TestFlow8.class);
     flower.registerEventProfile(E1_TestEventProfile8.class);
 
-    AnnotationFormatError e = assertThrows(AnnotationFormatError.class, flower::initialize);
-    Assertions.assertTrue(
-        e.getMessage()
-            .contains(
-                "annotated as @TransitionInfo can only be used in EventFunction for the following EventTypes"));
+    flower.initialize();
   }
 
   @Test
@@ -136,16 +132,12 @@ public class EventFunctionParametersValidationTest {
   }
 
   @Test
-  void failedTransitBindings10Test() {
+  void transitionInfoAllowedInAfterStepIterationTest() {
     Flower flower = new Flower();
     flower.registerFlow(E1_TestFlow10.class);
     flower.registerEventProfile(E1_TestEventProfile10.class);
 
-    AnnotationFormatError e = assertThrows(AnnotationFormatError.class, flower::initialize);
-    Assertions.assertTrue(
-        e.getMessage()
-            .contains(
-                "annotated as @TransitionInfo can only be used in EventFunction for the following EventTypes"));
+    flower.initialize();
   }
 
   @Test

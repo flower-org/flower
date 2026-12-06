@@ -38,7 +38,7 @@ public class TransitionImpl implements InternalTransition {
 
   @Nullable
   @Override
-  public String getStepName() {
+  public String stepName() {
     return stepName;
   }
 
@@ -59,7 +59,7 @@ public class TransitionImpl implements InternalTransition {
 
   @Nullable
   @Override
-  public Duration getDelay() {
+  public Duration delay() {
     return delay;
   }
 

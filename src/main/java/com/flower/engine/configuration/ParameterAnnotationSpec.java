@@ -379,7 +379,7 @@ final class ParameterAnnotationSpec<A extends Annotation> {
               .javaType(Transition.class)
               .onlyIn("EventFunction", FunctionType.EVENT, FunctionType.GLOBAL)
               .javaTypeCheckedFirst()
-              .onlyForEventTypes(EventType.AFTER_TRANSIT /*, AFTER_STEP_ITERATION, AFTER_STEP*/)
+              .onlyForEventTypes(EventType.AFTER_TRANSIT, EventType.AFTER_STEP_ITERATION, EventType.AFTER_STEP)
               .build(),
           spec(
                   FlowException.class,

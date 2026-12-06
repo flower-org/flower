@@ -97,7 +97,7 @@ public class FlowCallContextCreator {
     List<StepCallContext> stepCallList = new ArrayList<>(stepCalls.values());
     for (StepCallContext stepCall : stepCallList) {
       for (InternalTransition transition : stepCall.getTransitions()) {
-        String stepName = transition.getStepName();
+        String stepName = transition.stepName();
         if (stepName != null) {
           if (!stepCalls.containsKey(stepName)) {
             throw new IllegalStateException(
@@ -253,7 +253,7 @@ public class FlowCallContextCreator {
           populateInitializedPaths(
               parametersInitializedByStep,
               flow,
-              checkNotNull(stepCalls.get(transition.getStepName())),
+              checkNotNull(stepCalls.get(transition.stepName())),
               stepCalls,
               stepsInitializationEntries,
               path + " -> " + stepName);

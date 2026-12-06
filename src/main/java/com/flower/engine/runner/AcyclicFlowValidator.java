@@ -237,7 +237,7 @@ final class AcyclicFlowValidator {
     }
 
     for (InternalTransition transition : step.getTransitions()) {
-      String nextStep = transition.getStepName();
+      String nextStep = transition.stepName();
       if (transition.isTerminal() || nextStep == null) {
         continue;
       }

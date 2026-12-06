@@ -249,7 +249,7 @@ public class FlowCallContext implements EventRunner {
           iteration,
           t ->
               FuturesTool.transform(
-                  runEvents(EventType.AFTER_STEP_ITERATION, flow, flow, null, null),
+                  runEvents(EventType.AFTER_STEP_ITERATION, flow, flow, t, null),
                   void_ -> t,
                   scheduler),
           scheduler);

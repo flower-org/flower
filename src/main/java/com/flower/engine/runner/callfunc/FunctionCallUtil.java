@@ -9,6 +9,7 @@ import com.flower.engine.function.FunctionCallParameter;
 import com.flower.engine.function.ParameterType;
 import com.flower.engine.runner.state.StateAccess;
 import com.flower.engine.runner.step.InternalTransition;
+import com.flower.utilities.FlowerException;
 import com.flower.utilities.FuturesTool;
 import com.google.common.base.Preconditions;
 import java.lang.reflect.InvocationTargetException;
@@ -27,13 +28,25 @@ public class FunctionCallUtil {
     return invokeFunction(callState, callContext, null);
   }
 
-  /** Transit, TransitOnException and StepAndTransit functions. */
+  /**
+   * Transit, TransitOnException and StepAndTransit functions. Fails if the function returns a null
+   * Transition, before any Event that gets the Transition (AFTER_TRANSIT) fires.
+   */
   @SuppressWarnings("unchecked")
   public static CompletableFuture<InternalTransition> invokeTransitFunction(
       FunctionCallState callState, FunctionCallContext callContext) {
-    // No extra stage to cast: their return type (Transition) is validated at initialization
-    return (CompletableFuture<InternalTransition>)
-        (CompletableFuture<?>) invokeFunction(callState, callContext, null);
+    // Their return type (Transition) is validated at initialization, so only null needs checking
+    return FuturesTool.transform(
+        (CompletableFuture<InternalTransition>)
+            (CompletableFuture<?>) invokeFunction(callState, callContext, null),
+        transition -> {
+          if (transition == null) {
+            throw new FlowerException(
+                String.format("Function [%s] returned `null` Transition object.", callContext.functionName));
+          }
+          return transition;
+        },
+        FuturesTool.directExecutor());
   }
 
   /**
@@ -178,7 +191,7 @@ public class FunctionCallUtil {
       case STEP_INFO:
         return Preconditions.checkNotNull(callState.eventParametersProvider).getStepInfo();
       case TRANSITION_INFO:
-        return callState.transition;
+        return Preconditions.checkNotNull(callState.transition);
       case EVENT_INFO:
         return callState.eventType;
       case FLOW_EXCEPTION:

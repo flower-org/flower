@@ -250,8 +250,8 @@ public class StepTimerProfile {
 | `AFTER_EXEC` | after the Step Function, or on its exception if the Transit Function catches it | yes | | |
 | `BEFORE_TRANSIT` | before the Transit Function (Simple Step: after the Function) | yes | | |
 | `AFTER_TRANSIT` | after the Transition is decided | yes | yes | |
-| `AFTER_STEP_ITERATION` | after each iteration of a Step | yes | | |
-| `AFTER_STEP` | when the Flow leaves a Step: right after its last iteration, before the Transition delay | yes | | |
+| `AFTER_STEP_ITERATION` | after each iteration of a Step | yes | yes | |
+| `AFTER_STEP` | when the Flow leaves a Step: right after its last iteration, before the Transition delay | yes | yes | |
 | `AFTER_FLOW` | once, after the last Step | | | |
 | `FLOW_EXCEPTION` | once, if the Flow fails (incl. a failing `AFTER_FLOW` FINALIZER) | | | yes |
 

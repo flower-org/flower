@@ -6,8 +6,8 @@ import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
 /**
- * Transition Info Parameter. For use in AFTER_TRANSIT, AFTER_STEP_ITERATION, AFTER_STEP, AFTER_FLOW
- * Event Handlers.
+ * Transition Info Parameter. For use in AFTER_TRANSIT, AFTER_STEP_ITERATION and AFTER_STEP Event
+ * Handlers.
  *
  * <p>Represents information about Transition returned by a Transitioner.
  *

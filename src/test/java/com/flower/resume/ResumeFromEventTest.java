@@ -42,7 +42,6 @@ import com.flower.conf.StepInfoPrm;
 import com.flower.conf.Transition;
 import com.flower.engine.Flower;
 import com.flower.engine.FlowerId;
-import com.flower.engine.runner.step.InternalTransition;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -82,10 +81,9 @@ public class ResumeFromEventTest {
         @Nullable Integer iterations) {
       this.event = event;
       this.step = step;
-      InternalTransition internal = (InternalTransition) transition;
-      this.nextStep = internal == null ? null : internal.getStepName();
-      this.terminal = internal != null && internal.isTerminal();
-      this.delay = internal == null ? null : internal.getDelay();
+      this.nextStep = transition == null ? null : transition.stepName();
+      this.terminal = transition != null && transition.isTerminal();
+      this.delay = transition == null ? null : transition.delay();
       this.started = started;
       this.outcome = outcome;
       this.iterations = iterations == null ? 0 : iterations;
@@ -181,7 +179,8 @@ public class ResumeFromEventTest {
         case AFTER_TRANSIT:
         case AFTER_STEP_ITERATION:
         case AFTER_STEP:
-          withTransition(resume, lastAfterTransit(run, i));
+          // These Events get the Transition (@TransitionInfo), so each record has what resuming needs
+          withTransition(resume, at);
           break;
         default:
           break;
@@ -203,13 +202,6 @@ public class ResumeFromEventTest {
       if (run.get(i).event == EventType.AFTER_TRANSIT) return run.get(i);
     }
     throw new AssertionError("No AFTER_TRANSIT after #" + from);
-  }
-
-  static Recorded lastAfterTransit(List<Recorded> run, int from) {
-    for (int i = from; i >= 0; i--) {
-      if (run.get(i).event == EventType.AFTER_TRANSIT) return run.get(i);
-    }
-    throw new AssertionError("No AFTER_TRANSIT before #" + from);
   }
 
   @Test
@@ -587,9 +579,7 @@ class ResumeRecorder {
         EventType.BEFORE_STEP_ITERATION,
         EventType.BEFORE_EXEC,
         EventType.AFTER_EXEC,
-        EventType.BEFORE_TRANSIT,
-        EventType.AFTER_STEP_ITERATION,
-        EventType.AFTER_STEP
+        EventType.BEFORE_TRANSIT
       },
       concurrency = Concurrency.BLOCKING)
   static void stepEvent(
@@ -603,8 +593,11 @@ class ResumeRecorder {
         flow, new ResumeFromEventTest.Recorded(event, step.stepName(), null, started, outcome, iterations));
   }
 
-  @EventFunction(types = EventType.AFTER_TRANSIT, concurrency = Concurrency.BLOCKING)
-  static void afterTransit(
+  @EventFunction(
+      types = {EventType.AFTER_TRANSIT, EventType.AFTER_STEP_ITERATION, EventType.AFTER_STEP},
+      concurrency = Concurrency.BLOCKING)
+  static void transitionEvent(
+      @EventInfo EventType event,
       @StepInfo StepInfoPrm step,
       @TransitionInfo Transition transition,
       @FlowInfo FlowInfoPrm flow,
@@ -613,8 +606,7 @@ class ResumeRecorder {
       @InFromFlow @Nullable Integer iterations) {
     ResumeFromEventTest.record(
         flow,
-        new ResumeFromEventTest.Recorded(
-            EventType.AFTER_TRANSIT, step.stepName(), transition, started, outcome, iterations));
+        new ResumeFromEventTest.Recorded(event, step.stepName(), transition, started, outcome, iterations));
   }
 
   @EventFunction(types = {EventType.BEFORE_FLOW, EventType.AFTER_FLOW}, concurrency = Concurrency.BLOCKING)
