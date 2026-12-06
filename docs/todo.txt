@@ -24,7 +24,7 @@ Open
     (read / write) and source (state field / step return value). Readability only; do it before changing type rules.
 - Visualization: add parameters, child Flows and Events to the generated mermaid diagrams.
 
-Persistence (as an extension, never in the core) - design: persistence.md
+Persistence (as an extension, never in the core) - design: https://github.com/flower-org/flower-persistence/blob/main/docs/persistence.md
 - Core extension points still missing:
     - delayed Transitions / timers that the persistence layer can take over;
     - re-attaching child Flows after restore by FlowId instead of in-memory futures.
