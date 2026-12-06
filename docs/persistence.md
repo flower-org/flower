@@ -1,6 +1,9 @@
 # Flower Persistence - Design
 
-Status: draft, nothing implemented yet. See also the "Persistence" section in [todo.txt](todo.txt).
+Status: draft, partially implemented. Done: resume in the core (H4, see [Core hooks](#core-hooks)), and in
+[flower-persistence](https://github.com/flower-org/flower-persistence) the annotations, `ResumePoint`,
+`FlowCheckpoint` and the JSON serializers. Not yet: saving, stores, ownership, cluster. See also the
+"Persistence" section in [todo.txt](todo.txt).
 
 ## Goals
 
@@ -15,7 +18,8 @@ Status: draft, nothing implemented yet. See also the "Persistence" section in [t
 ## Non-goals
 
 - Persistence in the core. The core only gets the minimal extension points (see [Core hooks](#core-hooks));
-  stores, leases, and eviction live in a separate module (e.g. `flower-persistence`), and Flows that don't
+  stores, leases, and eviction live in the separate
+  [flower-persistence](https://github.com/flower-org/flower-persistence) module, and Flows that don't
   opt in behave exactly as today.
 - Exactly-once execution of Steps. Steps run at least once (see [Semantics](#execution-semantics)).
 - Mid-Step persistence: in-flight futures can't be persisted, a Step that was running when the executor

@@ -569,7 +569,7 @@ A resumed Flow has its `@Resumed` flag set (see [Flower engine parameters](#flow
 
 ### Uses
 
-- **Persist / resume.** The building block for Flow persistence: a saved Flow (its state, EventProfile states, current Step and decided Transition) is resumed from the Event it was saved after, after a restart or on another executor. Flower only resumes; saving, storage and ownership live outside the engine (see [docs/persistence.md](docs/persistence.md)).
+- **Persist / resume.** The building block for Flow persistence: a saved Flow (its state, EventProfile states, current Step and decided Transition) is resumed from the Event it was saved after, after a restart or on another executor. Flower only resumes; saving, storage and ownership live outside the engine, in [flower-persistence](https://github.com/flower-org/flower-persistence) (see [docs/persistence.md](docs/persistence.md)).
 - **Manual intervention.** An operator can take a stuck or failed Flow, fix its state, and continue it from a chosen point: re-run a Step (resume after `BEFORE_EXEC`), skip a Step or force a different path (resume after `AFTER_STEP` with another `nextStep`), continue after work done by hand outside the system, or end the Flow (resume after `AFTER_STEP` with `terminal()`).
 - **Debugging.** Reproduce a problem from the state it happened in, starting right before the failing Step or Transit Function, without running the Steps before it (and their calls to external systems).
 - **Testing.** Test a single Step, Transit Function or Event Function from a crafted state, including states that are hard to reach by running the Flow from the start, e.g. a given iteration of a loop, or a caught step exception (resume after `AFTER_EXEC` with `stepException`).
