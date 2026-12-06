@@ -59,6 +59,8 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
   final FlowCallContext flowCallContext;
   final FlowExecCallback flowExecCallback;
   final ScheduledExecutorService scheduler;
+  /** EventProfiles attached to this Flow type, after defaults and @DisableEventProfiles. */
+  final Set<Class<?>> eventProfiles;
 
   public FlowExecImpl(
       FlowRunner flowRunner,
@@ -71,6 +73,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
     this.flowCallContext = flowCallContext;
     this.flowExecCallback = flowExecCallback;
     this.scheduler = scheduler;
+    this.eventProfiles = Set.copyOf(flowCallContext.eventContexts.keySet());
   }
 
   @Override
@@ -743,5 +746,10 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
 
   public Class<T> getFlowType() {
     return flowType;
+  }
+
+  @Override
+  public Set<Class<?>> getEventProfiles() {
+    return eventProfiles;
   }
 }

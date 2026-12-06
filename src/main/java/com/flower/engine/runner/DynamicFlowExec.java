@@ -7,6 +7,7 @@ import com.flower.conf.InternalFlowExec;
 import com.flower.conf.MermaidOptions;
 
 import java.time.Duration;
+import java.util.Set;
 
 /**
  * Don't use DynamicFlowExec if you can avoid it.
@@ -68,5 +69,11 @@ public class DynamicFlowExec implements InternalFlowExec {
     @Override
     public Class getFlowType() {
         return void.class;
+    }
+
+    /** Not a single Flow type: see the EventProfiles of the actual Flow type instead. */
+    @Override
+    public Set<Class<?>> getEventProfiles() {
+        throw new UnsupportedOperationException("Dynamic FlowExec has no single Flow type");
     }
 }

@@ -22,6 +22,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import javax.annotation.Nullable;
@@ -170,6 +171,19 @@ public class FlowRunner implements FlowExecCallback {
   public <T> FlowResumer<T> getFlowResumer(Class<T> flowStateClass) {
     // All registered FlowExecs are FlowExecImpl, see createExec
     return (FlowResumer<T>) getInternalFlowExec(flowStateClass);
+  }
+
+  /** EventProfiles attached to a registered Flow type; throws IllegalStateException if it isn't registered. */
+  public Set<Class<?>> getEventProfiles(Class<?> flowStateClass) {
+    return getInternalFlowExec(flowStateClass).getEventProfiles();
+  }
+
+  /** All registered Flow types, including those registered as dependencies; throws if not initialized. */
+  public Set<Class<?>> getFlowTypes() {
+    if (flowExecByClass == null)
+      throw new IllegalStateException(
+          "FlowExecByClass is null. Please initialize() FlowConfigurationRepo.");
+    return Set.copyOf(flowExecByClass.keySet());
   }
 
   public <T> FlowExec<T> getFlowExec(String flowStateName) {

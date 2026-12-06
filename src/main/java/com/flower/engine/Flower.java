@@ -9,6 +9,7 @@ import com.flower.conf.MermaidOptions;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.engine.runner.FlowRunner;
 import com.flower.executor.TaskCheckingExecutor;
+import java.util.Set;
 import java.util.concurrent.ScheduledExecutorService;
 
 public class Flower implements FlowerEngine {
@@ -51,10 +52,12 @@ public class Flower implements FlowerEngine {
    * Functions, which otherwise don't affect the Flow. Defaults to {@link
    * EventExceptionHandler#LOGGING}. Can be changed at any time.
    */
+  @Override
   public void setEventExceptionHandler(EventExceptionHandler handler) {
     flowRunner.getEventExceptionReporter().setHandler(handler);
   }
 
+  @Override
   public void registerFlow(final Class<?>... flowTypes) {
     for (Class<?> flowType : flowTypes) {
       flowConfigurationRepo.registerFlowType(flowType);
@@ -72,6 +75,7 @@ public class Flower implements FlowerEngine {
    * <p>Not discovered: default EventProfiles (see {@link #registerEventProfile(Class, boolean)}), and
    * child Flows only known at runtime (a dynamic {@code @FlowFactory} with a type variable).
    */
+  @Override
   public void registerFlowWithDependencies(final Class<?>... flowTypes) {
     for (Class<?> flowType : flowTypes) {
       flowConfigurationRepo.registerFlowTypeWithDependencies(flowType);
@@ -106,6 +110,7 @@ public class Flower implements FlowerEngine {
   }
 
   // TODO: Global function containers can't be generic, but global functions CAN be generic
+  @Override
   public void registerGlobalFunctions(final Class<?> globalFunctionContainer) {
     if (globalFunctionContainer.getTypeParameters().length > 0)
       throw new IllegalStateException(
@@ -118,6 +123,7 @@ public class Flower implements FlowerEngine {
   // TODO: Event Profile CAN'T be generic, because it's flow-agnostic and can't have different
   //  generics for different flows to support @InFromFlow, @OutFromFlow, @InOutFromFlow
   //  Therefore, Event functions also CAN'T be generic
+  @Override
   public void registerEventProfile(final Class<?> eventProfileContainer) {
     if (eventProfileContainer.getTypeParameters().length > 0)
       throw new IllegalStateException(
@@ -129,6 +135,7 @@ public class Flower implements FlowerEngine {
   // TODO: Event Profile CAN'T be generic, because it's flow-agnostic and can't have different
   //  generics for different flows to support @InFromFlow, @OutFromFlow, @InOutFromFlow
   //  Therefore, Event functions also CAN'T be generic
+  @Override
   public void registerEventProfile(final Class<?> eventProfileContainer, boolean isDefault) {
     if (eventProfileContainer.getTypeParameters().length > 0)
       throw new IllegalStateException(
@@ -137,6 +144,7 @@ public class Flower implements FlowerEngine {
     flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer, isDefault);
   }
 
+  @Override
   public void initialize() {
     flowConfigurationRepo.initialize();
     flowRunner.initialize();
@@ -151,10 +159,22 @@ public class Flower implements FlowerEngine {
    * Starts Flows of {@code flowType} at a given point of their execution, e.g. to debug a Flow from a
    * hand-made state. See {@link FlowResume}.
    */
+  @Override
   public <T> FlowResumer<T> getFlowResumer(Class<T> flowType) {
     return flowRunner.getFlowResumer(flowType);
   }
 
+  @Override
+  public Set<Class<?>> getFlowTypes() {
+    return flowRunner.getFlowTypes();
+  }
+
+  @Override
+  public Set<Class<?>> getEventProfiles(Class<?> flowType) {
+    return flowRunner.getEventProfiles(flowType);
+  }
+
+  @Override
   public void shutdownScheduler() {
     scheduler.shutdownNow();
   }
