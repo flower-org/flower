@@ -1,5 +1,6 @@
 package com.flower.engine.configuration;
 
+import java.util.function.Supplier;
 import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.flow.FlowType;
 import com.flower.anno.flow.GlobalFunctionContainer;
@@ -158,6 +159,18 @@ public class FlowConfigurationRepo {
    */
   public void registerEventProfileContainer(
       final Class<?> eventProfileContainerType, boolean isDefault) {
+    registerEventProfileContainer(eventProfileContainerType, isDefault, null);
+  }
+
+  /**
+   * Register Event Profile Container
+   *
+   * @param eventProfileContainerType Event Profile Container class
+   * @param isDefault true - use as default Event Profile for all Flows
+   * @param stateFactory creates the EventProfile's state for each Flow; null - its no-arg constructor
+   */
+  public void registerEventProfileContainer(
+      final Class<?> eventProfileContainerType, boolean isDefault, @Nullable Supplier<?> stateFactory) {
     if (!eventProfileContainerType.isAnnotationPresent(EventProfileContainer.class))
       throw new AnnotationFormatError(
           "Event Profile Container must be annotated with @EventProfileContainer");
@@ -183,7 +196,8 @@ public class FlowConfigurationRepo {
               + "]");
 
     EventProfileContainerRecord eventProfileContainerRecord =
-        new EventProfileContainerRecord(eventProfileContainerType, annotation, eventProfileName);
+        new EventProfileContainerRecord(
+            eventProfileContainerType, annotation, eventProfileName, stateFactory);
 
     eventProfileContainerByClass.put(eventProfileContainerType, eventProfileContainerRecord);
     eventProfileContainerByName.put(eventProfileName, eventProfileContainerRecord);
@@ -248,6 +262,12 @@ public class FlowConfigurationRepo {
 
   public Collection<GlobalFunctionContainerRecord> getGlobalFunctionContainers() {
     return globalFunctionContainerByClass.values();
+  }
+
+  /** The registered EventProfile of this type, or null. */
+  @Nullable
+  public EventProfileContainerRecord getEventProfileContainer(Class<?> eventProfileContainerType) {
+    return eventProfileContainerByClass.get(eventProfileContainerType);
   }
 
   public Collection<EventProfileContainerRecord> getEventProfileContainers() {

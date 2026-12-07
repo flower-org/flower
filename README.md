@@ -460,6 +460,8 @@ Event Profiles allow to run additional logic - logging, metrics, persistence, et
 An Event Profile is a class annotated with `@EventProfileContainer`, registered with `flower.registerEventProfile(...)` and bound to a Flow with `@EventProfiles({...})`. Its static methods annotated with `@EventFunction(types = {...})` are called on the following `EventType`s: `BEFORE_FLOW`, `BEFORE_STEP`, `BEFORE_STEP_ITERATION`, `BEFORE_EXEC`, `AFTER_EXEC`, `BEFORE_TRANSIT`, `AFTER_TRANSIT`, `AFTER_STEP_ITERATION`, `AFTER_STEP`, `AFTER_FLOW`, `FLOW_EXCEPTION`.
 See [docs/events.md](docs/events.md) for diagrams of when each Event fires relative to engine actions.
 
+An Event Profile's state (one instance per Flow) is created with its no-arg constructor (it may be private), or with a state factory: `registerEventProfile(type, () -> new MyProfile(store))`. Event Functions are static, so the factory is how a profile gets per-engine dependencies (a store, a client): a `@State final` field set by the factory and read with `@In`. The factory must return an instance of exactly that class, be thread-safe, and stay cheap: no I/O, no per-Flow resources to close. States given to `FlowResumer` are used as they are; `newEventProfileState(type)` creates one the way the engine does. Register a profile with a factory before `registerFlowWithDependencies` discovers it: the other way round fails with a duplicate registration.
+
      1 |  @EventProfileContainer(name = "Metrics")
      2 |  public class MetricsProfile {
      3 |    @State(initialized = true) Integer stepCount = 0;

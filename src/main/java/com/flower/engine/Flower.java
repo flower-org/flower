@@ -6,10 +6,14 @@ import com.flower.conf.FlowResume;
 import com.flower.conf.FlowResumer;
 import com.flower.conf.FlowerEngine;
 import com.flower.conf.MermaidOptions;
+import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
+import com.flower.engine.runner.FlowCallContext;
 import com.flower.engine.runner.FlowRunner;
 import com.flower.executor.TaskCheckingExecutor;
+import java.util.Objects;
 import java.util.Set;
+import java.util.function.Supplier;
 import java.util.concurrent.ScheduledExecutorService;
 
 public class Flower implements FlowerEngine {
@@ -125,10 +129,7 @@ public class Flower implements FlowerEngine {
   //  Therefore, Event functions also CAN'T be generic
   @Override
   public void registerEventProfile(final Class<?> eventProfileContainer) {
-    if (eventProfileContainer.getTypeParameters().length > 0)
-      throw new IllegalStateException(
-          String.format(
-              "Event Profile container can't be generic: type [%s]", eventProfileContainer));
+    checkNotGeneric(eventProfileContainer);
     flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer);
   }
 
@@ -137,11 +138,34 @@ public class Flower implements FlowerEngine {
   //  Therefore, Event functions also CAN'T be generic
   @Override
   public void registerEventProfile(final Class<?> eventProfileContainer, boolean isDefault) {
+    checkNotGeneric(eventProfileContainer);
+    flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer, isDefault);
+  }
+
+  @Override
+  public <P> void registerEventProfile(
+      final Class<P> eventProfileContainer, boolean isDefault, Supplier<P> stateFactory) {
+    checkNotGeneric(eventProfileContainer);
+    flowConfigurationRepo.registerEventProfileContainer(
+        eventProfileContainer, isDefault, Objects.requireNonNull(stateFactory, "stateFactory"));
+  }
+
+  static void checkNotGeneric(Class<?> eventProfileContainer) {
     if (eventProfileContainer.getTypeParameters().length > 0)
       throw new IllegalStateException(
           String.format(
               "Event Profile container can't be generic: type [%s]", eventProfileContainer));
-    flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer, isDefault);
+  }
+
+  @Override
+  public <P> P newEventProfileState(Class<P> eventProfileContainer) {
+    EventProfileContainerRecord record = flowConfigurationRepo.getEventProfileContainer(eventProfileContainer);
+    if (record == null) {
+      throw new IllegalStateException(
+          String.format("EventProfile [%s] isn't registered", eventProfileContainer.getName()));
+    }
+    return eventProfileContainer.cast(
+        FlowCallContext.newEventProfileState(eventProfileContainer, record.stateFactory));
   }
 
   @Override

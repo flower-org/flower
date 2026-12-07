@@ -26,6 +26,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import java.util.Optional;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ScheduledExecutorService;
@@ -109,7 +110,9 @@ public class FlowCallContext implements EventRunner {
       Object givenState = givenEventProfileStates.get(eventProfileContainerType);
       eventProfileStates.put(
           eventProfileContainerType,
-          givenState != null ? givenState : newEventProfileState(eventProfileContainerType));
+          givenState != null
+              ? givenState
+              : newEventProfileState(eventProfileContainerType, eventContext.getStateFactory()));
       eventContext
           .getEventProfileStateAccessConfig()
           .verifyInitializedOnCreation(
@@ -129,21 +132,55 @@ public class FlowCallContext implements EventRunner {
         resumed);
   }
 
-  static Object newEventProfileState(Class<?> eventProfileContainerType)
-      throws IllegalAccessException, InstantiationException, InvocationTargetException {
+  /**
+   * Creates an EventProfile's state for a new Flow: with {@code stateFactory} if given, otherwise with the
+   * EventProfile's no-arg constructor, which may be private.
+   *
+   * @throws IllegalStateException if the factory fails or returns null or another class, or there's no factory
+   *     and no no-arg constructor, or the constructor fails; the cause is the original exception
+   */
+  public static Object newEventProfileState(
+      Class<?> eventProfileContainerType, @Nullable Supplier<?> stateFactory) {
+    if (stateFactory != null) {
+      Object state;
+      try {
+        state = stateFactory.get();
+      } catch (RuntimeException e) {
+        throw new IllegalStateException(
+            String.format("State factory of EventProfile [%s] failed", eventProfileContainerType.getName()), e);
+      }
+      // States are keyed by EventProfile class, so a subclass instance would be looked up under the wrong key
+      if (state == null || state.getClass() != eventProfileContainerType) {
+        throw new IllegalStateException(
+            String.format(
+                "State factory of EventProfile [%s] must return an instance of exactly that class, returned [%s]",
+                eventProfileContainerType.getName(), state == null ? null : state.getClass().getName()));
+      }
+      return state;
+    }
+    Constructor<?> constructor;
     try {
-      Constructor<?> constructor = eventProfileContainerType.getConstructor();
+      constructor = eventProfileContainerType.getDeclaredConstructor();
+    } catch (NoSuchMethodException e) {
+      throw new IllegalStateException(
+          String.format(
+              "EventProfile [%s] needs a no-arg constructor (it may be private), or a state factory",
+              eventProfileContainerType.getName()),
+          e);
+    }
+    try {
       constructor.setAccessible(true);
       return constructor.newInstance();
-    } catch (NoSuchMethodException nsme) {
-      try {
-        return eventProfileContainerType.newInstance();
-      } catch(IllegalAccessException iae) {
-        //TODO: figure why this is happening and fix. Reproducible in StateUpdateOnErrorTest.partialStateUpdate5Test() / OnErrorEventProfile.
-        throw new IllegalStateException("This error happens when EventProfile class doesn't have a default constructor, please add default constructor.", iae);
-      }
+    } catch (InvocationTargetException e) {
+      throw new IllegalStateException(
+          String.format("No-arg constructor of EventProfile [%s] failed", eventProfileContainerType.getName()),
+          e.getCause());
+    } catch (ReflectiveOperationException | RuntimeException e) {
+      throw new IllegalStateException(
+          String.format("Can't create EventProfile [%s]", eventProfileContainerType.getName()), e);
     }
   }
+
 
   @Override
   public CompletableFuture<Void> runEvents(

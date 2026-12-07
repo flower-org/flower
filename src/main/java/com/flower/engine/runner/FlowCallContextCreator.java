@@ -335,6 +335,7 @@ public class FlowCallContextCreator {
     return new EventProfileForFlowTypeCallContext(
         eventProfile.eventProfileName,
         eventProfile.eventProfileContainerType,
+        eventProfile.stateFactory,
         eventFunctionsByType,
         eventProfileStateAccessConfig,
         flowStateAccessConfig);

@@ -18,12 +18,16 @@ import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
+import javax.annotation.Nullable;
 
 // Annotated with
 public class EventProfileContainerRecord extends ContainerRecord {
   public final Class<?> eventProfileContainerType;
   final EventProfileContainer annotation;
   public final String eventProfileName;
+  /** Creates the EventProfile's state for each Flow; null - its no-arg constructor. */
+  @Nullable public final Supplier<?> stateFactory;
 
   public Map<String, StateFieldRecord> state;
 
@@ -33,10 +37,12 @@ public class EventProfileContainerRecord extends ContainerRecord {
   public EventProfileContainerRecord(
       Class<?> eventProfileContainerType,
       final EventProfileContainer annotation,
-      final String eventProfileName) {
+      final String eventProfileName,
+      @Nullable final Supplier<?> stateFactory) {
     this.eventProfileContainerType = eventProfileContainerType;
     this.annotation = annotation;
     this.eventProfileName = eventProfileName;
+    this.stateFactory = stateFactory;
 
     state = new HashMap<>();
     eventFunctions = new HashMap<>();

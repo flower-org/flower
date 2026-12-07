@@ -1,6 +1,7 @@
 package com.flower.conf;
 
 import java.util.Set;
+import java.util.function.Supplier;
 
 /**
  * Engine that runs Flows: registration, initialization, and access to registered Flow types.
@@ -62,6 +63,55 @@ public interface FlowerEngine {
    * @param isDefault true - attached to every Flow, unless disabled with {@code @DisableEventProfiles}
    */
   void registerEventProfile(Class<?> eventProfileContainer, boolean isDefault);
+
+  /**
+   * Registers an EventProfile whose state, one per Flow, is created by {@code stateFactory} instead of the
+   * EventProfile's no-arg constructor. Event Functions are static, so this is how an EventProfile gets
+   * per-engine dependencies (e.g. a store, or a client): a {@code @State final} field set by the factory, read
+   * with {@code @In}.
+   *
+   * <p>Register it before {@link #registerFlowWithDependencies} discovers it, which would register it without
+   * the factory. States given on resume ({@link FlowResume}) are used as they are, without the factory.
+   *
+   * <p>The factory is called whenever a Flow is created (also on resume, for EventProfiles whose state isn't
+   * given), and by {@link #newEventProfileState}, on the calling or a scheduler thread. So it must be
+   * thread-safe, cheap and non-blocking: only wrap dependencies that already exist, no I/O, and no closeable
+   * per-Flow resources (if creating a Flow fails, e.g. in another profile's factory, no cleanup Event runs).
+   * Dependencies shared by all states (e.g. a store) must be thread-safe, aren't Flow data (never
+   * {@code @Persist} them), and are owned by whoever created them (the engine's user, or a wrapping engine),
+   * not by the states.
+   *
+   * @param eventProfileContainer EventProfile type; can't be generic
+   * @param isDefault true - attached to every Flow, unless disabled with {@code @DisableEventProfiles}
+   * @param stateFactory creates a new state for each Flow; must return an instance of exactly {@code
+   *     eventProfileContainer} (not a subclass), never null; thread-safe
+   * @param <P> EventProfile type
+   */
+  <P> void registerEventProfile(Class<P> eventProfileContainer, boolean isDefault, Supplier<P> stateFactory);
+
+  /**
+   * {@link #registerEventProfile(Class, boolean, Supplier)}, not as a default EventProfile.
+   *
+   * @param eventProfileContainer EventProfile type; can't be generic
+   * @param stateFactory creates a new state for each Flow, see {@link #registerEventProfile(Class, boolean,
+   *     Supplier)}
+   * @param <P> EventProfile type
+   */
+  default <P> void registerEventProfile(Class<P> eventProfileContainer, Supplier<P> stateFactory) {
+    registerEventProfile(eventProfileContainer, false, stateFactory);
+  }
+
+  /**
+   * Creates a new state of a registered EventProfile, the same way the engine does for a new Flow: with its
+   * state factory if it was registered with one, otherwise with its no-arg constructor (which may be private).
+   * E.g. for a persistence layer that restores saved fields into it, then passes it to {@link FlowResume}.
+   *
+   * @param eventProfileContainer registered EventProfile type
+   * @param <P> EventProfile type
+   * @return new EventProfile state
+   * @throws IllegalStateException if the type isn't registered, or the state can't be created
+   */
+  <P> P newEventProfileState(Class<P> eventProfileContainer);
 
   /** Validates and initializes everything registered. Flows can run only after it. */
   void initialize();

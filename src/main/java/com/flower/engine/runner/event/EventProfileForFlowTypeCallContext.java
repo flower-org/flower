@@ -6,6 +6,7 @@ import com.flower.engine.runner.state.StateAccessConfig;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 
 public class EventProfileForFlowTypeCallContext {
@@ -14,15 +15,19 @@ public class EventProfileForFlowTypeCallContext {
   // TODO: add concurrency info
   final Map<EventType, EventFunctions> eventFunctionsByType;
   final StateAccessConfig eventProfileStateAccessConfig;
+  /** Creates the EventProfile's state for each Flow; null - its no-arg constructor. */
+  @Nullable final Supplier<?> stateFactory;
 
   public EventProfileForFlowTypeCallContext(
       String eventProfileName,
       Class<?> eventProfileContainerType,
+      @Nullable Supplier<?> stateFactory,
       Map<EventType, List<EventFunction>> eventFunctionsByType,
       StateAccessConfig eventProfileStateAccessConfig,
       StateAccessConfig flowStateAccessConfig) {
     this.eventProfileName = eventProfileName;
     this.eventProfileContainerType = eventProfileContainerType;
+    this.stateFactory = stateFactory;
     this.eventProfileStateAccessConfig = eventProfileStateAccessConfig;
 
     this.eventFunctionsByType = new HashMap<>();
@@ -38,6 +43,11 @@ public class EventProfileForFlowTypeCallContext {
 
   public @Nullable EventFunctions getFunctionsForEventType(EventType eventType) {
     return eventFunctionsByType.get(eventType);
+  }
+
+  @Nullable
+  public Supplier<?> getStateFactory() {
+    return stateFactory;
   }
 
   public String getEventProfileName() {
