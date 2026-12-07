@@ -8,7 +8,9 @@ import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
 import com.flower.anno.params.common.Resumed;
 import com.flower.anno.params.events.EventInfo;
+import com.flower.anno.params.events.EventProfileStates;
 import com.flower.anno.params.events.FlowException;
+import com.flower.anno.params.events.FlowState;
 import com.flower.anno.params.events.FlowInfo;
 import com.flower.anno.params.events.InFromFlow;
 import com.flower.anno.params.events.StepInfo;
@@ -97,6 +99,8 @@ public class FunctionCallParameterCreator {
             .put(
                 FlowException.class,
                 new FixedTypeParameterCreator(ParameterType.FLOW_EXCEPTION, Throwable.class, null))
+            .put(FlowState.class, new FlowStateParameterCreator())
+            .put(EventProfileStates.class, new EventProfileStatesParameterCreator())
             .build();
   }
 
@@ -122,7 +126,7 @@ public class FunctionCallParameterCreator {
     if (parameterCreator == null) {
       throw new IllegalStateException(
           String.format(
-              "Parameter must be annotated with one of [@In, @Out, @InOut, @Exec, @EventBus, @Resumed, @StepRef, @Terminal, @InRet, @InRetOrException, @FlowFactory, @FlowRepo, @InFromFlow, @EventInfo, @FlowInfo, @StepInfo, @TransitionInfo, @FlowException]. Flow [%s] ParameterName [%s]",
+              "Parameter must be annotated with one of [@In, @Out, @InOut, @Exec, @EventBus, @Resumed, @StepRef, @Terminal, @InRet, @InRetOrException, @FlowFactory, @FlowRepo, @InFromFlow, @EventInfo, @FlowInfo, @StepInfo, @TransitionInfo, @FlowException, @FlowState, @EventProfileStates]. Flow [%s] ParameterName [%s]",
               flowTypeRecord.flowTypeName, functionParameter.name));
     }
 

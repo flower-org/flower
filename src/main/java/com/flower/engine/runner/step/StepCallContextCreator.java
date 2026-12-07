@@ -779,19 +779,30 @@ public class StepCallContextCreator {
 
   /**
    * NON_BLOCKING and BLOCKING event functions run concurrently with each other (and NON_BLOCKING with the
-   * Flow), so they're not allowed to update state via @Out/@InOut.
+   * Flow), so they're not allowed to update state via @Out/@InOut. @FlowState / @EventProfileStates expose
+   * whole states, which are consistent only once all other blocking Event Functions of the Event are done, so
+   * they're allowed in FINALIZERs only.
    */
   static void validateEventConcurrency(
       String flowName,
       String functionOrCallName,
       Concurrency concurrency,
       FunctionCallContext eventContext) {
-    if (concurrency != Concurrency.NON_BLOCKING && concurrency != Concurrency.BLOCKING) {
-      return;
-    }
     for (FunctionCallParameter parameter : eventContext.functionParameters) {
       ParameterType type = parameter.getFunctionParameterType();
-      if (type == ParameterType.OUT || type == ParameterType.IN_OUT) {
+      if ((type == ParameterType.FLOW_STATE || type == ParameterType.EVENT_PROFILE_STATES)
+          && concurrency != Concurrency.FINALIZER) {
+        throw new IllegalStateException(
+            String.format(
+                "Event Function with concurrency [%s] can't read whole states: @FlowState/@EventProfileStates are only allowed with [%s]. Parameter [%s] Flow [%s] Function/Call [%s]",
+                concurrency,
+                Concurrency.FINALIZER,
+                parameter.getFunctionParameterName(),
+                flowName,
+                functionOrCallName));
+      }
+      if ((type == ParameterType.OUT || type == ParameterType.IN_OUT)
+          && (concurrency == Concurrency.NON_BLOCKING || concurrency == Concurrency.BLOCKING)) {
         throw new IllegalStateException(
             String.format(
                 "Event Function with concurrency [%s] can't update state: @Out/@InOut are only allowed with [%s] or [%s]. Parameter [%s] Flow [%s] Function/Call [%s]",

@@ -35,7 +35,9 @@ public enum FunctionParameterType {
   STEP_INFO,
   TRANSITION_INFO,
   EVENT_INFO,
-  FLOW_EXCEPTION; // ,
+  FLOW_EXCEPTION,
+  FLOW_STATE,
+  EVENT_PROFILE_STATES; // ,
 
   // RUNNING_TIME_STATS;
 

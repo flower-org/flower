@@ -41,7 +41,9 @@ public enum ParameterType {
   // TRANSITIONER_INFO, same as step info
   TRANSITION_INFO, // Transition that a transitioner has returned
   EVENT_INFO, // , // In case an event function is bound to multiple events, defines EventType
-  FLOW_EXCEPTION
+  FLOW_EXCEPTION,
+  FLOW_STATE, // FINALIZER only: the Flow's state object
+  EVENT_PROFILE_STATES // FINALIZER only: all EventProfile states by class
 
   // RUNNING_TIME_STATS
   // ======= END Event-specific =======

@@ -8,7 +8,9 @@ import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
 import com.flower.anno.params.common.Resumed;
 import com.flower.anno.params.events.EventInfo;
+import com.flower.anno.params.events.EventProfileStates;
 import com.flower.anno.params.events.FlowException;
+import com.flower.anno.params.events.FlowState;
 import com.flower.anno.params.events.FlowInfo;
 import com.flower.anno.params.events.InFromFlow;
 import com.flower.anno.params.events.StepInfo;
@@ -35,6 +37,7 @@ import com.google.common.collect.ImmutableSet;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.Parameter;
 import java.lang.reflect.Type;
+import java.util.Map;
 import java.util.concurrent.Executor;
 import java.util.function.BiConsumer;
 import java.util.function.BiFunction;
@@ -390,5 +393,22 @@ final class ParameterAnnotationSpec<A extends Annotation> {
               .onlyIn("EventFunction", FunctionType.EVENT, FunctionType.GLOBAL)
               .javaTypeCheckedFirst()
               .onlyForEventTypes(EventType.FLOW_EXCEPTION)
+              .build(),
+          // FINALIZER only: checked with the Event Function's concurrency, see StepCallContextCreator
+          spec(
+                  FlowState.class,
+                  FunctionParameterType.FLOW_STATE,
+                  FlowState::name,
+                  (r, a) -> r.flowStateAnnotation = a)
+              .onlyIn("EventFunction", FunctionType.EVENT, FunctionType.GLOBAL)
+              .build(),
+          spec(
+                  EventProfileStates.class,
+                  FunctionParameterType.EVENT_PROFILE_STATES,
+                  EventProfileStates::name,
+                  (r, a) -> r.eventProfileStatesAnnotation = a)
+              .javaType(Map.class)
+              .onlyIn("EventFunction", FunctionType.EVENT, FunctionType.GLOBAL)
+              .javaTypeCheckedFirst()
               .build());
 }

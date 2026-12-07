@@ -15,6 +15,7 @@ import com.google.common.base.Preconditions;
 import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.Executor;
@@ -196,6 +197,11 @@ public class FunctionCallUtil {
         return callState.eventType;
       case FLOW_EXCEPTION:
         return callState.flowException;
+      case FLOW_STATE:
+        return Preconditions.checkNotNull(callState.eventParametersProvider).getFlowState();
+      case EVENT_PROFILE_STATES:
+        return Collections.unmodifiableMap(
+            Preconditions.checkNotNull(callState.eventParametersProvider).getEventProfileStates());
     }
     throw new IllegalStateException("Unknown parameter type " + callParameter.getFunctionParameterType());
   }

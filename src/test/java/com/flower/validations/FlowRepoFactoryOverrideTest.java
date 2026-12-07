@@ -44,6 +44,59 @@ public class FlowRepoFactoryOverrideTest {
   void flowFactoryOverriddenWithFlowRepo_rejected() {
     assertIncompatible(FRO_FactoryAsRepoFlow.class);
   }
+
+  /** The Call's child Flow type must match the GlobalFunction's: FlowFactoryPrm<B> can't call one expecting <A>. */
+  static void assertRejected(Class<?> flowType) {
+    Flower flower = new Flower();
+    try {
+      flower.registerGlobalFunctions(FRO_Globals.class);
+      flower.registerFlow(FRO_ChildFlow.class, FRO_OtherChildFlow.class);
+      flower.registerFlow(flowType);
+      assertThrows(Throwable.class, flower::initialize);
+    } finally {
+      flower.shutdownScheduler();
+    }
+  }
+
+  @Test
+  void flowFactoryWithOtherChildFlowType_rejected() {
+    assertRejected(FRO_OtherFactoryFlow.class);
+  }
+
+  @Test
+  void flowRepoWithOtherChildFlowType_rejected() {
+    assertRejected(FRO_OtherRepoFlow.class);
+  }
+}
+
+@FlowType(firstStep = "step")
+class FRO_OtherChildFlow {
+  @SimpleStepFunction
+  static Transition step(@Terminal Transition end) {
+    return end;
+  }
+}
+
+@FlowType(firstStep = "step")
+class FRO_OtherFactoryFlow {
+  @StepCall(globalFunctionContainer = FRO_Globals.class, globalFunctionName = "withFactory", transit = "transit")
+  static void step(@FlowFactory FlowFactoryPrm<FRO_OtherChildFlow> children) {}
+
+  @TransitFunction
+  static Transition transit(@Terminal Transition end) {
+    return end;
+  }
+}
+
+@FlowType(firstStep = "step")
+class FRO_OtherRepoFlow {
+  @StepCall(globalFunctionContainer = FRO_Globals.class, globalFunctionName = "withRepo", transit = "transit")
+  static void step(@FlowRepo FlowRepoPrm<FRO_OtherChildFlow> children) {}
+
+  @TransitFunction
+  static Transition transit(@Terminal Transition end) {
+    return end;
+  }
 }
 
 @FlowType(firstStep = "step")

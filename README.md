@@ -498,6 +498,7 @@ This applies uniformly to all EventTypes, including `AFTER_FLOW` and `FLOW_EXCEP
 Notes:
 - Event Functions can't update Flow state. `@In`/`@Out`/`@InOut` refer to the EventProfile's own `@State`, and Flow state can be read with `@InFromFlow`;
 - `@Out`/`@InOut` in `NON_BLOCKING` or `BLOCKING` Event Functions are rejected at `initialize()`;
+- `FINALIZER`s can also read whole states, e.g. to persist a Flow: `@FlowState` (the Flow's state object, typed as the Flow's type or a supertype) and `@EventProfileStates` (`Map<Class<?>, Object>` of all EventProfile states). They're live objects, read-only by contract, and rejected at `initialize()` in other concurrencies (see [docs/events.md](docs/events.md#parameters));
 - Parameters are read when the Event fires, so `NON_BLOCKING` and `BLOCKING` Event Functions don't see EventProfile state updates made by `SYNCHRONIZED`/`FINALIZER` Event Functions of the same Event;
 - Mutable objects passed as parameters (collections, atomics, etc.) bypass these rules, and their thread safety is the user's responsibility;
 - Exceptions marked as "ignored" above don't affect the Flow, but they're reported to the engine's `EventExceptionHandler` (see below).

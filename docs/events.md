@@ -211,6 +211,22 @@ The check applies to `@In` and `@InOut` parameters. To read a field that may not
 **Flow state.** `@InFromFlow` reads a field of the Flow's state. It's read-only: Event Functions can't
 change Flow state. The parameter must be `@Nullable`.
 
+**Whole states, `FINALIZER` only.** `@FlowState` is the Flow's state object itself, and
+`@EventProfileStates` (`Map<Class<?>, Object>`, unmodifiable) the states of all the Flow's EventProfiles,
+including the calling one, by EventProfile class. They're meant for reading everything at once, e.g. to
+persist a Flow. They're allowed only in `FINALIZER` Event Functions (rejected at `initialize()` otherwise),
+in any Event: that's where all other blocking Event Functions of the Event are done, and none run
+concurrently, so the states are consistent. `NON_BLOCKING` Event Functions of this or earlier Events may still
+be running, though: they can't update state through parameters, but can change mutable objects the states
+refer to, and nothing makes a read atomic against that. So data read this way must not be changed by
+`NON_BLOCKING` Event Functions. Read what you need in the function's body, and if it returns a future (e.g. an
+async write), take your copy (e.g. serialize) before returning it, i.e. before the Flow moves on.
+They're the live objects, not copies, and read-only by contract: Event Functions must not change them.
+`@FlowState`'s type must be the Flow's type or one of its supertypes, e.g. `Object` in a profile shared by
+several Flow types, and `@EventProfileStates`'s must be able to hold a `Map<Class<?>, Object>` (e.g.
+`Map<?, ?>`); generic arguments are checked too. An `@EventCall` may declare the Global Function's
+`@FlowState` type or a narrower one, not a wider one.
+
 **Context.** `@FlowInfo` (`FlowInfoPrm`: FlowId, Flow name and type) and `@EventInfo` (the `EventType`)
 are available in all Events; `@StepInfo`, `@TransitionInfo` and `@FlowException` only in some, see
 [Event reference](#event-reference). `@Exec` provides Flower's executor.
@@ -255,4 +271,5 @@ public class StepTimerProfile {
 | `AFTER_FLOW` | once, after the last Step | | | |
 | `FLOW_EXCEPTION` | once, if the Flow fails (incl. a failing `AFTER_FLOW` FINALIZER) | | | yes |
 
-`@FlowInfo` and `@EventInfo` are available in all Events.
+`@FlowInfo` and `@EventInfo` are available in all Events; `@FlowState` and `@EventProfileStates` too, in
+`FINALIZER`s only.

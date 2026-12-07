@@ -26,11 +26,16 @@ Open
 
 Persistence (as an extension, never in the core) - design: https://github.com/flower-org/flower-persistence/blob/main/docs/persistence.md
 - Core extension points still missing:
+    - whether a Flow type uses @EventBus (e.g. FlowerEngine.usesEventBus(flowType)), for persistence's startup
+      validation: the engine already resolves it, incl. inherited Steps and Global Function calls;
     - delayed Transitions / timers that the persistence layer can take over;
     - re-attaching child Flows after restore by FlowId instead of in-memory futures.
 - Already there: starting a Flow right after any Event (FlowResumer / FlowResume), FINALIZER Events as
-    checkpoints, explicit state changed only via declared parameters, FlowIds, @FlowRepo lookups by id,
-    pluggable scheduler.
+    checkpoints (ordered by finalizerPriority), whole-state reads in FINALIZERs (@FlowState /
+    @EventProfileStates), @TransitionInfo at AFTER_TRANSIT / AFTER_STEP_ITERATION / AFTER_STEP, introspection
+    (FlowerEngine.getFlowTypes / getEventProfiles), EventProfile state factories (per-engine dependencies),
+    the FlowerEngine interface to wrap, explicit state changed only via declared parameters, FlowIds,
+    @FlowRepo lookups by id, pluggable scheduler.
 
 Later / maybe
 - Cross-server child Flows; remote Flow creation.

@@ -82,7 +82,9 @@ public class FunctionCallState {
             ParameterType.STEP_INFO,
             ParameterType.TRANSITION_INFO,
             ParameterType.EVENT_INFO,
-            ParameterType.FLOW_EXCEPTION));
+            ParameterType.FLOW_EXCEPTION,
+            ParameterType.FLOW_STATE,
+            ParameterType.EVENT_PROFILE_STATES));
 
     final String label;
     final ImmutableSet<ParameterType> supportedParameterTypes;

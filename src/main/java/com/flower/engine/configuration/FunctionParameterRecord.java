@@ -7,7 +7,9 @@ import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
 import com.flower.anno.params.common.Resumed;
 import com.flower.anno.params.events.EventInfo;
+import com.flower.anno.params.events.EventProfileStates;
 import com.flower.anno.params.events.FlowException;
+import com.flower.anno.params.events.FlowState;
 import com.flower.anno.params.events.FlowInfo;
 import com.flower.anno.params.events.InFromFlow;
 import com.flower.anno.params.events.StepInfo;
@@ -46,6 +48,8 @@ public class FunctionParameterRecord {
   @Nullable public StepInfo stepInfoAnnotation = null;
   @Nullable public TransitionInfo transitionInfoAnnotation = null;
   @Nullable public FlowException flowExceptionAnnotation = null;
+  @Nullable public FlowState flowStateAnnotation = null;
+  @Nullable public EventProfileStates eventProfileStatesAnnotation = null;
 
   @Nullable public final Nullable nullableAnnotation;
 
