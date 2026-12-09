@@ -20,7 +20,6 @@ import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.engine.runner.step.InternalTransition;
 import com.google.common.base.Preconditions;
 import com.google.common.collect.ImmutableList;
-import com.google.common.collect.Lists;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.util.List;
@@ -101,6 +100,7 @@ public class InParameterCreator extends ParameterCreator {
             new InFlowFieldToStepsGlobalTransitionerContext(
                 flowTypeRecord.genericParameters,
                 stateFieldRecord.stateFieldClass,
+                null,
                 functionFlowType,
                 globalFunctionMethod);
       }
@@ -116,7 +116,7 @@ public class InParameterCreator extends ParameterCreator {
                 parameterName,
                 flowStateFieldName));
 
-      assumedTypes = Lists.newArrayList(inContext.getAssumedType());
+      assumedTypes = GenericComparisonContext.assumedTypes(inContext);
     }
 
     return new ParameterCreationResult(
@@ -247,7 +247,7 @@ public class InParameterCreator extends ParameterCreator {
             null,
             baseParameter.nullableAnnotation != null,
             checkNotNull),
-        Lists.newArrayList(fieldCallContext.getAssumedType(), callGlobalContext.getAssumedType()));
+        GenericComparisonContext.assumedTypes(fieldCallContext, callGlobalContext));
   }
 
   ParameterCreationResult fromTransitOverrideParameter(
@@ -342,7 +342,7 @@ public class InParameterCreator extends ParameterCreator {
                   functionOrCallName,
                   parameterName,
                   flowStateFieldName));
-        assumedTypes = Lists.newArrayList(context.getAssumedType());
+        assumedTypes = GenericComparisonContext.assumedTypes(context);
       } else {
         // Global function reference
         checkValidTransitOverride(
@@ -351,6 +351,7 @@ public class InParameterCreator extends ParameterCreator {
             new InFlowFieldToStepsGlobalTransitionerContext(
                 flowTypeRecord.genericParameters,
                 stateFieldRecord.stateFieldClass,
+                null,
                 functionFlowType,
                 Preconditions.checkNotNull(globalFunctionMethod));
         if (!TypeComparator.isTypeAssignable1(flowFieldType, parameterType, context))
@@ -363,7 +364,7 @@ public class InParameterCreator extends ParameterCreator {
                   functionOrCallName,
                   parameterName,
                   flowStateFieldName));
-        assumedTypes = Lists.newArrayList(context.getAssumedType());
+        assumedTypes = GenericComparisonContext.assumedTypes(context);
       }
     } else { // if (parameterOverrideFromCall != null) {
       checkValidTransitOverride(
@@ -409,7 +410,7 @@ public class InParameterCreator extends ParameterCreator {
                 flowStateFieldName));
 
       assumedTypes =
-          Lists.newArrayList(fieldCallContext.getAssumedType(), callGlobalContext.getAssumedType());
+          GenericComparisonContext.assumedTypes(fieldCallContext, callGlobalContext);
     }
 
     return new ParameterCreationResult(

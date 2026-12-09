@@ -5,7 +5,8 @@ import com.flower.engine.runner.parameters.comparison.TypeComparator;
 import com.google.common.base.Preconditions;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
-import javax.annotation.Nullable;
+import java.util.Collections;
+import java.util.List;
 
 /** Flow field injected into Flow function parameter */
 public class OutFlowFunctionToFlowFieldContext implements GenericComparisonContext {
@@ -150,10 +151,9 @@ public class OutFlowFunctionToFlowFieldContext implements GenericComparisonConte
     }
   }
 
-  // Assumed type is always null, because Global Functions are not involved in this call
+  // No assumptions: Global Functions are not involved in this call
   @Override
-  @Nullable
-  public GlobalFunctionAssumedType getAssumedType() {
-    return null;
+  public List<GlobalFunctionAssumedType> getAssumedTypes() {
+    return Collections.emptyList();
   }
 }

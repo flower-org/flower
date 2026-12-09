@@ -4,7 +4,7 @@ import com.flower.engine.configuration.FlowGenericParametersRecord;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
-import javax.annotation.Nullable;
+import java.util.List;
 
 /** Flow field injected into Global function parameter */
 public class OutGlobalFunctionToCallFunctionArgumentContext implements GenericComparisonContext {
@@ -38,7 +38,6 @@ public class OutGlobalFunctionToCallFunctionArgumentContext implements GenericCo
     boolean result =
         reverseContext.isAssignableVariable(
             toCallFunctionParameterType, fromGlobalFunctionParameterType);
-    assumedType = reverseContext.getAssumedType();
     return result;
   }
 
@@ -49,7 +48,6 @@ public class OutGlobalFunctionToCallFunctionArgumentContext implements GenericCo
     boolean result =
         reverseContext.isAssignableMaterializedToVariable(
             toCallFunctionParameterType, fromGlobalFunctionParameterType);
-    assumedType = reverseContext.getAssumedType();
     return result;
   }
 
@@ -62,11 +60,13 @@ public class OutGlobalFunctionToCallFunctionArgumentContext implements GenericCo
     return false;
   }
 
-  @Nullable private GlobalFunctionAssumedType assumedType = null;
+  @Override
+  public List<GlobalFunctionAssumedType> getAssumedTypes() {
+    return reverseContext.getAssumedTypes();
+  }
 
   @Override
-  @Nullable
-  public GlobalFunctionAssumedType getAssumedType() {
-    return assumedType;
+  public void dropAssumedTypesSince(int mark) {
+    reverseContext.dropAssumedTypesSince(mark);
   }
 }

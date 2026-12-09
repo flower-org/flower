@@ -13,6 +13,7 @@ import java.lang.reflect.Method;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import javax.annotation.Nullable;
 
 public abstract class ParameterCreator {
@@ -56,22 +57,28 @@ public abstract class ParameterCreator {
   }
 
   /**
-   * True, if type of newGenericParameterType is incompatible with oldGenericParameterType
-   * (oldGenericParameterType is assignable from newGenericParameterType).
-   */
-  /*boolean isNewTypeCompatible(Type oldGenericParameterType, Type newGenericParameterType) {
-    return ParametrizedTypeComparisonUtil.isTypeAssignable(
-        oldGenericParameterType, newGenericParameterType);
-  }*/
-
-  /**
    * Get first generic &lt;T&gt; type for a generic class. Use case - get inner type for
    * OutPrm&lt;T&gt;, InOutPrm&lt;T&gt;
    */
-  Type getInnerType(Type wrapperType) {
+  static Type getInnerType(Type wrapperType) {
     return wrapperType instanceof ParameterizedType
         ? ((ParameterizedType) wrapperType).getActualTypeArguments()[0]
         : Object.class;
+  }
+
+  /** The raw type of a parameterized type, e.g. List for List&lt;String&gt;; other types as they are. */
+  static Type rawType(Type type) {
+    return type instanceof ParameterizedType ? ((ParameterizedType) type).getRawType() : type;
+  }
+
+  /**
+   * The value type of a Step function's return type: T for CompletableFuture&lt;T&gt;, since the Flow continues
+   * with the future's value; any other type (including raw CompletableFuture) as it is.
+   */
+  static Type futureValueType(Type returnType) {
+    return rawType(returnType).equals(CompletableFuture.class) && returnType instanceof ParameterizedType
+        ? ((ParameterizedType) returnType).getActualTypeArguments()[0]
+        : returnType;
   }
 
   /** True if only one of "o1" or "o2" is present, but not neither and not both. */
@@ -105,10 +112,7 @@ public abstract class ParameterCreator {
       Type parameterType,
       String flowName,
       String functionOrCallName) {
-    Type parameterTypeFromGenericType = baseParameter.genericParameterType;
-    if (baseParameter.genericParameterType instanceof ParameterizedType)
-      parameterTypeFromGenericType =
-          ((ParameterizedType) baseParameter.genericParameterType).getRawType();
+    Type parameterTypeFromGenericType = rawType(baseParameter.genericParameterType);
 
     if (!parameterTypeFromGenericType.equals(parameterType)) {
       throw new IllegalStateException(

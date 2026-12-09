@@ -35,7 +35,7 @@ public class FunctionRecord {
   FunctionReturnValueRecord loadFunctionReturnValue(@Nullable Class<?> flowType, Method method) {
     Type genericReturnValueType = method.getGenericReturnType();
     return new FunctionReturnValueRecord(
-        flowType, genericReturnValueType, method.getAnnotation(Nullable.class) != null);
+        flowType, method, genericReturnValueType, method.getAnnotation(Nullable.class) != null);
   }
 
   /**

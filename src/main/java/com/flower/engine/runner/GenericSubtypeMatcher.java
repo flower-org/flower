@@ -1,6 +1,7 @@
 package com.flower.engine.runner;
 
 import com.flower.conf.FactoryOfFlowTypeFactories;
+import com.flower.engine.runner.parameters.comparison.ParameterizedTypeComparator;
 import java.io.Serializable;
 import java.lang.annotation.Annotation;
 import java.lang.reflect.AnnotatedType;
@@ -1951,13 +1952,7 @@ final class GenericSubtypeMatcher {
   }
 
   private static boolean isRawGenericClass(Class<?> clazz) {
-    if (clazz.getTypeParameters().length > 0) {
-      return true;
-    }
-    Class<?> declaring = clazz.getDeclaringClass();
-    return declaring != null
-        && !Modifier.isStatic(clazz.getModifiers())
-        && isRawGenericClass(declaring);
+    return ParameterizedTypeComparator.isRawGenericClass(clazz);
   }
 
   private static Type freshenCandidateSelfType(Class<?> clazz) {

@@ -19,7 +19,6 @@ import com.flower.engine.runner.parameters.comparison.context.OutStepsGlobalTran
 import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.engine.runner.step.InternalTransition;
 import com.google.common.base.Preconditions;
-import com.google.common.collect.Lists;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.util.List;
@@ -106,7 +105,7 @@ public class OutParameterCreator extends ParameterCreator {
             null,
             baseParameter.nullableAnnotation != null,
             false),
-        Lists.newArrayList(outContext.getAssumedType()));
+        GenericComparisonContext.assumedTypes(outContext));
   }
 
   ParameterCreationResult fromCallParameter(
@@ -201,7 +200,7 @@ public class OutParameterCreator extends ParameterCreator {
             null,
             baseParameter.nullableAnnotation != null,
             false),
-        Lists.newArrayList(fieldCallContext.getAssumedType(), callGlobalContext.getAssumedType()));
+        GenericComparisonContext.assumedTypes(fieldCallContext, callGlobalContext));
   }
 
   ParameterCreationResult fromTransitOverrideParameter(
@@ -280,7 +279,7 @@ public class OutParameterCreator extends ParameterCreator {
                   functionOrCallName,
                   parameterName,
                   flowStateFieldName));
-        assumedTypes = Lists.newArrayList(context.getAssumedType());
+        assumedTypes = GenericComparisonContext.assumedTypes(context);
       } else {
         // Global function reference
         checkValidTransitOverride(
@@ -302,7 +301,7 @@ public class OutParameterCreator extends ParameterCreator {
                   functionOrCallName,
                   parameterName,
                   flowStateFieldName));
-        assumedTypes = Lists.newArrayList(context.getAssumedType());
+        assumedTypes = GenericComparisonContext.assumedTypes(context);
       }
     } else { // if (parameterOverrideFromCall != null) {
       checkValidTransitOverride(
@@ -350,7 +349,7 @@ public class OutParameterCreator extends ParameterCreator {
                 flowStateFieldName));
 
       assumedTypes =
-          Lists.newArrayList(fieldCallContext.getAssumedType(), callGlobalContext.getAssumedType());
+          GenericComparisonContext.assumedTypes(fieldCallContext, callGlobalContext);
     }
 
     return new ParameterCreationResult(

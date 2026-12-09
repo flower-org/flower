@@ -15,8 +15,6 @@ import com.flower.engine.runner.parameters.comparison.context.InFlowFieldToSteps
 import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.engine.runner.step.InternalTransition;
 import com.google.common.base.Preconditions;
-import com.google.common.collect.Lists;
-import java.util.concurrent.CompletableFuture;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Method;
@@ -45,12 +43,7 @@ public class InRetOrExceptionParameterCreator extends ParameterCreator {
 
     functionParameterType = ParameterType.TRANSIT_IN_RET_OR_EXCEPTION;
 
-    Type genericReturnType = stepFunctionReturnValue.genericReturnValueType;
-    if (genericReturnType instanceof ParameterizedType) {
-      if (((ParameterizedType) genericReturnType).getRawType().equals(CompletableFuture.class)) {
-        genericReturnType = ((ParameterizedType) genericReturnType).getActualTypeArguments()[0];
-      }
-    }
+    Type genericReturnType = futureValueType(stepFunctionReturnValue.genericReturnValueType);
 
     GenericComparisonContext inRetContext;
     if (globalFunctionMethod == null) {
@@ -65,6 +58,7 @@ public class InRetOrExceptionParameterCreator extends ParameterCreator {
           new InFlowFieldToStepsGlobalTransitionerContext(
               flowTypeRecord.genericParameters,
               Preconditions.checkNotNull(stepFunctionReturnValue.flowType),
+              stepFunctionReturnValue.function,
               Preconditions.checkNotNull(functionFlowType),
               globalFunctionMethod);
     }
@@ -90,7 +84,7 @@ public class InRetOrExceptionParameterCreator extends ParameterCreator {
             null,
             baseParameter.nullableAnnotation != null,
             false),
-        Lists.newArrayList(inRetContext.getAssumedType()));
+        GenericComparisonContext.assumedTypes(inRetContext));
   }
 
   ParameterCreationResult fromCallParameter(
@@ -111,12 +105,7 @@ public class InRetOrExceptionParameterCreator extends ParameterCreator {
 
     Type parameterType = getInnerType(parameterOverrideFromCall.genericParameterType);
 
-    Type genericReturnType = stepFunctionReturnValue.genericReturnValueType;
-    if (genericReturnType instanceof ParameterizedType) {
-      if (((ParameterizedType) genericReturnType).getRawType().equals(CompletableFuture.class)) {
-        genericReturnType = ((ParameterizedType) genericReturnType).getActualTypeArguments()[0];
-      }
-    }
+    Type genericReturnType = futureValueType(stepFunctionReturnValue.genericReturnValueType);
 
     // retVal -> call -> global
 
@@ -169,7 +158,7 @@ public class InRetOrExceptionParameterCreator extends ParameterCreator {
             null,
             baseParameter.nullableAnnotation != null,
             false),
-        Lists.newArrayList(fieldCallContext.getAssumedType(), callGlobalContext.getAssumedType()));
+        GenericComparisonContext.assumedTypes(fieldCallContext, callGlobalContext));
   }
 
   @Override

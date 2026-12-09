@@ -6,7 +6,9 @@ import com.google.common.base.Preconditions;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
-import javax.annotation.Nullable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 
 /** Flow field injected into Global function parameter */
 // what's the difference between this and FlowFieldToStepsGlobalTransitionerContext???
@@ -68,9 +70,9 @@ public class InCallFunctionArgumentToGlobalFunctionContext implements GenericCom
           Preconditions.checkNotNull(
               fromFlowRecord.getCorrespondingType(
                   fromCallFunctionFlowType, fromCallFunctionParameterType.getName()));
-      assumedType =
+      assumedTypes.add(
           new GlobalFunctionAssumedType(
-              toGlobalFunctionParameterType.getName(), callFunctionVariableTopLevelType);
+              toGlobalFunctionParameterType.getName(), callFunctionVariableTopLevelType));
       return true;
     }
 
@@ -96,12 +98,15 @@ public class InCallFunctionArgumentToGlobalFunctionContext implements GenericCom
   static boolean typeIsAssignableFromAtLeastOneBoundOfTypeVariable(
       TypeVariable fromAtLeastOneBound, Type isAssignable, GenericComparisonContext context) {
     for (Type fromBound : fromAtLeastOneBound.getBounds()) {
+      // A bound that doesn't match leaves no assumptions
+      int mark = context.getAssumedTypes().size();
       if (fromBound instanceof TypeVariable) {
         if (typeIsAssignableFromAtLeastOneBoundOfTypeVariable(
             (TypeVariable) fromBound, isAssignable, context)) return true;
       } else if (TypeComparator.isTypeAssignable1(fromBound, isAssignable, context)) {
         return true;
       }
+      context.dropAssumedTypesSince(mark);
     }
     return false;
   }
@@ -145,18 +150,26 @@ public class InCallFunctionArgumentToGlobalFunctionContext implements GenericCom
             fromCallFunctionParameterType, toGlobalFunctionParameterType, this);
 
     // And in the context of the call, global function's TypeVariable assumes the given CallFunction
-    // type.
-    assumedType =
-        new GlobalFunctionAssumedType(
-            toGlobalFunctionParameterType.getName(), fromCallFunctionParameterType);
+    // type, in the top level Flow's scope (as for a TypeVariable, see isAssignableVariable)
+    if (result) {
+      assumedTypes.add(
+          new GlobalFunctionAssumedType(
+              toGlobalFunctionParameterType.getName(),
+              fromFlowRecord.toFlowScope(
+                  fromCallFunctionParameterType, fromCallFunction, fromCallFunctionFlowType)));
+    }
     return result;
   }
 
-  @Nullable private GlobalFunctionAssumedType assumedType = null;
+  private final List<GlobalFunctionAssumedType> assumedTypes = new ArrayList<>();
 
   @Override
-  @Nullable
-  public GlobalFunctionAssumedType getAssumedType() {
-    return assumedType;
+  public List<GlobalFunctionAssumedType> getAssumedTypes() {
+    return Collections.unmodifiableList(assumedTypes);
+  }
+
+  @Override
+  public void dropAssumedTypesSince(int mark) {
+    assumedTypes.subList(mark, assumedTypes.size()).clear();
   }
 }

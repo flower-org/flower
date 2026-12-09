@@ -15,12 +15,9 @@ import com.flower.engine.runner.parameters.comparison.context.InFlowFieldToSteps
 import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.engine.runner.step.InternalTransition;
 import com.google.common.base.Preconditions;
-import com.google.common.collect.Lists;
-import java.util.concurrent.CompletableFuture;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -65,12 +62,7 @@ public class InRetParameterCreator extends ParameterCreator {
 
     functionParameterType = ParameterType.TRANSIT_IN_RET;
 
-    Type genericReturnType = stepFunctionReturnValue.genericReturnValueType;
-    if (genericReturnType instanceof ParameterizedType) {
-      if (((ParameterizedType) genericReturnType).getRawType().equals(CompletableFuture.class)) {
-        genericReturnType = ((ParameterizedType) genericReturnType).getActualTypeArguments()[0];
-      }
-    }
+    Type genericReturnType = futureValueType(stepFunctionReturnValue.genericReturnValueType);
 
     GenericComparisonContext inRetContext;
     if (globalFunctionMethod == null) {
@@ -85,6 +77,7 @@ public class InRetParameterCreator extends ParameterCreator {
           new InFlowFieldToStepsGlobalTransitionerContext(
               flowTypeRecord.genericParameters,
               Preconditions.checkNotNull(stepFunctionReturnValue.flowType),
+              stepFunctionReturnValue.function,
               Preconditions.checkNotNull(functionFlowType),
               globalFunctionMethod);
     }
@@ -110,7 +103,7 @@ public class InRetParameterCreator extends ParameterCreator {
             null,
             baseParameter.nullableAnnotation != null,
             false),
-        Lists.newArrayList(inRetContext.getAssumedType()));
+        GenericComparisonContext.assumedTypes(inRetContext));
   }
 
   ParameterCreationResult fromCallParameter(
@@ -145,12 +138,7 @@ public class InRetParameterCreator extends ParameterCreator {
 
     Type parameterType = parameterOverrideFromCall.genericParameterType;
 
-    Type genericReturnType = stepFunctionReturnValue.genericReturnValueType;
-    if (genericReturnType instanceof ParameterizedType) {
-      if (((ParameterizedType) genericReturnType).getRawType().equals(CompletableFuture.class)) {
-        genericReturnType = ((ParameterizedType) genericReturnType).getActualTypeArguments()[0];
-      }
-    }
+    Type genericReturnType = futureValueType(stepFunctionReturnValue.genericReturnValueType);
 
     // retVal -> call -> global
 
@@ -203,7 +191,7 @@ public class InRetParameterCreator extends ParameterCreator {
             null,
             baseParameter.nullableAnnotation != null,
             false),
-        Lists.newArrayList(fieldCallContext.getAssumedType(), callGlobalContext.getAssumedType()));
+        GenericComparisonContext.assumedTypes(fieldCallContext, callGlobalContext));
   }
 
   ParameterCreationResult fromTransitOverrideParameter(
@@ -245,12 +233,7 @@ public class InRetParameterCreator extends ParameterCreator {
 
     Preconditions.checkNotNull(transitParameterOverride);
 
-    Type genericReturnType = stepFunctionReturnValue.genericReturnValueType;
-    if (genericReturnType instanceof ParameterizedType) {
-      if (((ParameterizedType) genericReturnType).getRawType().equals(CompletableFuture.class)) {
-        genericReturnType = ((ParameterizedType) genericReturnType).getActualTypeArguments()[0];
-      }
-    }
+    Type genericReturnType = futureValueType(stepFunctionReturnValue.genericReturnValueType);
 
     List<GlobalFunctionAssumedType> assumedTypes;
 
@@ -273,7 +256,7 @@ public class InRetParameterCreator extends ParameterCreator {
                   functionOrCallName,
                   parameterName,
                   "ReturnValue"));
-        assumedTypes = Lists.newArrayList(context.getAssumedType());
+        assumedTypes = GenericComparisonContext.assumedTypes(context);
       } else {
         // Global function reference
         checkValidTransitOverride(
@@ -283,6 +266,7 @@ public class InRetParameterCreator extends ParameterCreator {
             new InFlowFieldToStepsGlobalTransitionerContext(
                 flowTypeRecord.genericParameters,
                 Preconditions.checkNotNull(stepFunctionReturnValue.flowType),
+                stepFunctionReturnValue.function,
                 Preconditions.checkNotNull(functionFlowType),
                 globalFunctionMethod);
 
@@ -296,7 +280,7 @@ public class InRetParameterCreator extends ParameterCreator {
                   functionOrCallName,
                   parameterName,
                   "ReturnValue"));
-        assumedTypes = Lists.newArrayList(context.getAssumedType());
+        assumedTypes = GenericComparisonContext.assumedTypes(context);
       }
     } else {
       checkValidTransitOverride(
@@ -344,7 +328,7 @@ public class InRetParameterCreator extends ParameterCreator {
                 "ReturnValue"));
 
       assumedTypes =
-          Lists.newArrayList(fieldCallContext.getAssumedType(), callGlobalContext.getAssumedType());
+          GenericComparisonContext.assumedTypes(fieldCallContext, callGlobalContext);
     }
 
     return new ParameterCreationResult(

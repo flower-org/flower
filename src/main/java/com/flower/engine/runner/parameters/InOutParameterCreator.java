@@ -13,7 +13,6 @@ import com.google.common.base.Preconditions;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Method;
-import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -38,10 +37,7 @@ public class InOutParameterCreator extends ParameterCreator {
 
     // TODO: is it implemented?
     // TODO: implement isNullableParameter
-    Type rawType =
-        baseParameter.genericParameterType instanceof ParameterizedType
-            ? ((ParameterizedType) baseParameter.genericParameterType).getRawType()
-            : baseParameter.genericParameterType;
+    Type rawType = rawType(baseParameter.genericParameterType);
     boolean isNullableParameter = rawType.equals(NullableInOutPrm.class);
     boolean checkNotNull = inResult.parameter.isCheckNotNull();
 

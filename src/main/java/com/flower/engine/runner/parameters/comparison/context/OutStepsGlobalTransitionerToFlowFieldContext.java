@@ -4,7 +4,7 @@ import com.flower.engine.configuration.FlowGenericParametersRecord;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
-import javax.annotation.Nullable;
+import java.util.List;
 
 /** Flow field injected into */
 // what's the difference between this and CallFunctionArgumentToGlobalFunctionContext???
@@ -30,7 +30,7 @@ public class OutStepsGlobalTransitionerToFlowFieldContext implements GenericComp
 
     this.reverseContext =
         new InFlowFieldToStepsGlobalTransitionerContext(
-            toFlowRecord, toFlowFieldFlowType, toStepFunctionFlowType, fromGlobalFunction);
+            toFlowRecord, toFlowFieldFlowType, null, toStepFunctionFlowType, fromGlobalFunction);
   }
 
   @Override
@@ -39,7 +39,6 @@ public class OutStepsGlobalTransitionerToFlowFieldContext implements GenericComp
     // Global function type assumes call type, as defined in InContext
     boolean result =
         reverseContext.isAssignableVariable(toFlowFieldType, fromGlobalTransitionerParameterType);
-    assumedType = reverseContext.getAssumedType();
     return result;
   }
 
@@ -50,7 +49,6 @@ public class OutStepsGlobalTransitionerToFlowFieldContext implements GenericComp
     boolean result =
         reverseContext.isAssignableMaterializedToVariable(
             toFlowFieldType, fromGlobalTransitionerParameterType);
-    assumedType = reverseContext.getAssumedType();
     return result;
   }
 
@@ -63,11 +61,13 @@ public class OutStepsGlobalTransitionerToFlowFieldContext implements GenericComp
     return false;
   }
 
-  @Nullable private GlobalFunctionAssumedType assumedType = null;
+  @Override
+  public List<GlobalFunctionAssumedType> getAssumedTypes() {
+    return reverseContext.getAssumedTypes();
+  }
 
   @Override
-  @Nullable
-  public GlobalFunctionAssumedType getAssumedType() {
-    return assumedType;
+  public void dropAssumedTypesSince(int mark) {
+    reverseContext.dropAssumedTypesSince(mark);
   }
 }

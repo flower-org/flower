@@ -1,10 +1,12 @@
 package com.flower.engine.runner.parameters.comparison.context;
 
 import com.flower.engine.configuration.FlowGenericParametersRecord;
-import com.google.common.base.Preconditions;
 import java.lang.reflect.Method;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
 import javax.annotation.Nullable;
 
 /** Flow field injected into */
@@ -13,6 +15,8 @@ import javax.annotation.Nullable;
 public class InFlowFieldToStepsGlobalTransitionerContext implements GenericComparisonContext {
   public final FlowGenericParametersRecord fromFlowRecord;
   public final Class<?> fromFlowFieldFlowType;
+  /** The Function the value comes from, for a return value; null for a Flow field */
+  @Nullable public final Method fromFunction;
 
   public final Class<?> fromStepFunctionFlowType;
 
@@ -21,10 +25,12 @@ public class InFlowFieldToStepsGlobalTransitionerContext implements GenericCompa
   public InFlowFieldToStepsGlobalTransitionerContext(
       FlowGenericParametersRecord fromFlowRecord,
       Class<?> fromFlowFieldFlowType,
+      @Nullable Method fromFunction,
       Class<?> fromStepFunctionFlowType,
       Method toGlobalFunction) {
     this.fromFlowRecord = fromFlowRecord;
     this.fromFlowFieldFlowType = fromFlowFieldFlowType;
+    this.fromFunction = fromFunction;
     this.fromStepFunctionFlowType = fromStepFunctionFlowType;
     this.toGlobalFunction = toGlobalFunction;
   }
@@ -42,12 +48,10 @@ public class InFlowFieldToStepsGlobalTransitionerContext implements GenericCompa
       // And in the context of the call, global function's TypeVariable assumes the top level Flow
       // representation of Field type
       Type flowFieldVariableTopLevelType =
-          Preconditions.checkNotNull(
-              fromFlowRecord.getCorrespondingType(
-                  fromFlowFieldFlowType, fromFlowFieldType.getName()));
-      assumedType =
+          fromFlowRecord.toFlowScope(fromFlowFieldType, fromFunction, fromFlowFieldFlowType);
+      assumedTypes.add(
           new GlobalFunctionAssumedType(
-              toGlobalTransitionerParameterType.getName(), flowFieldVariableTopLevelType);
+              toGlobalTransitionerParameterType.getName(), flowFieldVariableTopLevelType));
       return true;
     }
 
@@ -80,17 +84,25 @@ public class InFlowFieldToStepsGlobalTransitionerContext implements GenericCompa
 
     // And in the context of the call, global function's TypeVariable assumes the given FlowField
     // type.
-    assumedType =
-        new GlobalFunctionAssumedType(
-            toGlobalTransitionerParameterType.getName(), fromFlowFieldType);
+    // In the top level Flow's scope (as for a TypeVariable, see isAssignableVariable)
+    if (result) {
+      assumedTypes.add(
+          new GlobalFunctionAssumedType(
+              toGlobalTransitionerParameterType.getName(),
+              fromFlowRecord.toFlowScope(fromFlowFieldType, fromFunction, fromFlowFieldFlowType)));
+    }
     return result;
   }
 
-  @Nullable private GlobalFunctionAssumedType assumedType = null;
+  private final List<GlobalFunctionAssumedType> assumedTypes = new ArrayList<>();
 
   @Override
-  @Nullable
-  public GlobalFunctionAssumedType getAssumedType() {
-    return assumedType;
+  public List<GlobalFunctionAssumedType> getAssumedTypes() {
+    return Collections.unmodifiableList(assumedTypes);
+  }
+
+  @Override
+  public void dropAssumedTypesSince(int mark) {
+    assumedTypes.subList(mark, assumedTypes.size()).clear();
   }
 }

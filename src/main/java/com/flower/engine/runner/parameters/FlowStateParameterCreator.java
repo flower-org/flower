@@ -10,7 +10,6 @@ import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.engine.runner.step.InternalTransition;
 import com.google.common.reflect.TypeToken;
 import java.lang.reflect.Method;
-import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.util.List;
 import javax.annotation.Nullable;
@@ -98,10 +97,6 @@ public class FlowStateParameterCreator extends ParameterCreator {
             stepRefPrms,
             flowFactories,
             flowRepos);
-  }
-
-  static Type rawType(Type type) {
-    return type instanceof ParameterizedType ? ((ParameterizedType) type).getRawType() : type;
   }
 
   static void checkHoldsFlow(

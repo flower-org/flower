@@ -14,7 +14,6 @@ import com.flower.engine.runner.parameters.comparison.context.OutGlobalFunctionT
 import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.engine.runner.step.InternalTransition;
 import com.google.common.base.Preconditions;
-import com.google.common.collect.Lists;
 import org.apache.commons.lang3.tuple.Pair;
 
 import java.lang.reflect.Method;
@@ -66,7 +65,7 @@ public class ReturnToParameterValidator extends ParameterCreator {
               functionOrCallName,
               parameterName,
               flowStateFieldName));
-    return Lists.newArrayList(outContext.getAssumedType());
+    return GenericComparisonContext.assumedTypes(outContext);
   }
 
   public List<GlobalFunctionAssumedType> fromCallParameter(
@@ -115,7 +114,7 @@ public class ReturnToParameterValidator extends ParameterCreator {
                 parameterName,
                 flowStateFieldName));
 
-      assumedTypes.add(fieldCallContext.getAssumedType());
+      assumedTypes.addAll(fieldCallContext.getAssumedTypes());
     }
 
     // call <- global
@@ -135,7 +134,7 @@ public class ReturnToParameterValidator extends ParameterCreator {
               functionOrCallName,
               parameterName,
               flowStateFieldName == null ? "null" : flowStateFieldName));
-    assumedTypes.add(callGlobalContext.getAssumedType());
+    assumedTypes.addAll(callGlobalContext.getAssumedTypes());
 
     return assumedTypes;
   }
