@@ -34,9 +34,11 @@ import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
+import java.util.function.Supplier;
 import javax.annotation.Nullable;
 import org.junit.jupiter.api.Test;
 
@@ -177,13 +179,32 @@ public class ResumedFlagTest {
 
   // ---------------- ResumedPrm ----------------
 
+  static Supplier<CompletableFuture<?>> mustNotRun() {
+    return () -> {
+      throw new AssertionError("must not run");
+    };
+  }
+
+  static Supplier<CompletableFuture<?>> counting(AtomicInteger runs) {
+    return () -> {
+      runs.incrementAndGet();
+      return CompletableFuture.completedFuture(null);
+    };
+  }
+
+  /** The exception a failed future fails with. */
+  static Throwable failure(CompletableFuture<?> future) {
+    assertTrue(future.isCompletedExceptionally(), String.valueOf(future));
+    return assertThrows(ExecutionException.class, future::get).getCause();
+  }
+
   @Test
-  void notResumedIsANoOp() {
+  void notResumedIsANoOp() throws Exception {
     ResumedPrm flag = ResumedPrm.of(false);
     assertSame(flag, ResumedPrm.of(false));
     assertFalse(flag.isResumed());
     flag.reset();
-    assertFalse(flag.restore(() -> { throw new AssertionError("must not run"); }));
+    assertFalse(flag.restore(mustNotRun()).get());
     assertFalse(flag.isResumed());
   }
 
@@ -196,82 +217,127 @@ public class ResumedFlagTest {
   }
 
   @Test
-  void reentrantCallsFromRestorerRejected() {
+  void reentrantCallsFromRestorerRejected() throws Exception {
     ResumedPrm flag = ResumedPrm.of(true);
-    assertThrows(IllegalStateException.class, () -> flag.restore(flag::reset));
+    CompletableFuture<Boolean> resetInside =
+        flag.restore(
+            () -> {
+              flag.reset();
+              return CompletableFuture.completedFuture(null);
+            });
+    assertTrue(failure(resetInside) instanceof IllegalStateException);
     assertTrue(flag.isResumed(), "a rejected reentrant reset() must not clear the flag");
-    assertThrows(IllegalStateException.class, () -> flag.restore(() -> flag.restore(() -> {})));
+
+    CompletableFuture<Boolean> restoreInside =
+        flag.restore(
+            () -> {
+              flag.restore(mustNotRun());
+              return CompletableFuture.completedFuture(null);
+            });
+    assertTrue(failure(restoreInside) instanceof IllegalStateException);
     assertTrue(flag.isResumed(), "a rejected reentrant restore() must not clear the flag");
 
     // The guard is released: a proper restore still works
-    assertTrue(flag.restore(() -> {}));
+    assertTrue(flag.restore(() -> CompletableFuture.completedFuture(null)).get());
     assertFalse(flag.isResumed());
   }
 
   @Test
-  void resetClears() {
+  void resetClears() throws Exception {
     ResumedPrm flag = ResumedPrm.of(true);
     assertTrue(flag.isResumed());
     flag.reset();
     assertFalse(flag.isResumed());
-    assertFalse(flag.restore(() -> { throw new AssertionError("must not run"); }));
+    assertFalse(flag.restore(mustNotRun()).get());
   }
 
   @Test
-  void restoreRunsOnce() {
+  void restoreRunsOnce() throws Exception {
     ResumedPrm flag = ResumedPrm.of(true);
     AtomicInteger runs = new AtomicInteger();
-    assertTrue(flag.restore(runs::incrementAndGet));
-    assertFalse(flag.restore(runs::incrementAndGet));
+    assertTrue(flag.restore(counting(runs)).get());
+    assertFalse(flag.restore(counting(runs)).get());
     assertEquals(1, runs.get());
     assertFalse(flag.isResumed());
   }
 
   @Test
-  void failedRestoreKeepsTheFlagForARetry() {
+  void failedRestoreKeepsTheFlagForARetry() throws Exception {
     ResumedPrm flag = ResumedPrm.of(true);
-    IllegalStateException failure = new IllegalStateException("can't connect");
-    assertSame(failure, assertThrows(IllegalStateException.class, () -> flag.restore(() -> { throw failure; })));
+    IllegalStateException thrown = new IllegalStateException("can't connect");
+    assertSame(thrown, failure(flag.restore(() -> { throw thrown; })));
+    assertTrue(flag.isResumed());
+
+    IllegalStateException failedAsync = new IllegalStateException("connection refused");
+    assertSame(failedAsync, failure(flag.restore(() -> CompletableFuture.failedFuture(failedAsync))));
+    assertTrue(flag.isResumed());
+
+    assertTrue(failure(flag.restore(() -> null)) instanceof NullPointerException);
     assertTrue(flag.isResumed());
 
     AtomicInteger runs = new AtomicInteger();
-    assertTrue(flag.restore(runs::incrementAndGet));
+    assertTrue(flag.restore(counting(runs)).get());
     assertEquals(1, runs.get());
     assertFalse(flag.isResumed());
   }
 
   @Test
-  void concurrentRestoreWaitsForTheRunningOne() throws Exception {
+  void callsDuringARunningRestoreShareItWithoutBlocking() throws Exception {
     ResumedPrm flag = ResumedPrm.of(true);
-    CountDownLatch restoring = new CountDownLatch(1);
-    CountDownLatch finish = new CountDownLatch(1);
-    List<String> runtime = Collections.synchronizedList(new ArrayList<>());
+    CompletableFuture<Void> connecting = new CompletableFuture<>();
+    CompletableFuture<Boolean> first = flag.restore(() -> connecting);
+    // Returns at once, without waiting for the running restore, and doesn't start another one
+    CompletableFuture<Boolean> second = flag.restore(mustNotRun());
+    assertFalse(first.isDone());
+    assertFalse(second.isDone());
+    assertTrue(flag.isResumed(), "cleared only once restored");
 
-    CompletableFuture<Boolean> first =
+    connecting.complete(null);
+    assertTrue(first.get(10, TimeUnit.SECONDS));
+    assertFalse(second.get(10, TimeUnit.SECONDS));
+    assertFalse(flag.isResumed());
+  }
+
+  @Test
+  void aFailedRunningRestoreFailsItsSharersAndCanBeRetried() throws Exception {
+    ResumedPrm flag = ResumedPrm.of(true);
+    CompletableFuture<Void> connecting = new CompletableFuture<>();
+    CompletableFuture<Boolean> first = flag.restore(() -> connecting);
+    CompletableFuture<Boolean> second = flag.restore(mustNotRun());
+
+    IllegalStateException refused = new IllegalStateException("connection refused");
+    connecting.completeExceptionally(refused);
+    assertSame(refused, failure(first));
+    assertSame(refused, failure(second));
+    assertTrue(flag.isResumed());
+
+    AtomicInteger runs = new AtomicInteger();
+    assertTrue(flag.restore(counting(runs)).get());
+    assertEquals(1, runs.get());
+  }
+
+  @Test
+  void callsFromAnotherThreadDuringTheRestorerCallAreNotRejected() throws Exception {
+    ResumedPrm flag = ResumedPrm.of(true);
+    CountDownLatch inRestorer = new CountDownLatch(1);
+    CountDownLatch release = new CountDownLatch(1);
+    CompletableFuture<CompletableFuture<Boolean>> first =
         CompletableFuture.supplyAsync(
             () ->
                 flag.restore(
                     () -> {
-                      restoring.countDown();
-                      await(finish);
-                      runtime.add("restored");
+                      inRestorer.countDown();
+                      await(release);
+                      return CompletableFuture.completedFuture(null);
                     }));
-    assertTrue(restoring.await(10, TimeUnit.SECONDS));
+    assertTrue(inRestorer.await(10, TimeUnit.SECONDS));
+    // Another thread, while the restorer is being called: shares the running restore, without waiting
+    CompletableFuture<Boolean> second = flag.restore(mustNotRun());
+    assertFalse(second.isDone());
 
-    CompletableFuture<List<String>> second =
-        CompletableFuture.supplyAsync(
-            () -> {
-              boolean ran = flag.restore(() -> runtime.add("restored twice"));
-              List<String> seen = new ArrayList<>(runtime);
-              seen.add("second ran: " + ran);
-              return seen;
-            });
-    Thread.sleep(100);
-    assertFalse(second.isDone(), "a concurrent restore must wait for the running one");
-
-    finish.countDown();
-    assertTrue(first.get(10, TimeUnit.SECONDS));
-    assertEquals(List.of("restored", "second ran: false"), second.get(10, TimeUnit.SECONDS));
+    release.countDown();
+    assertTrue(first.get(10, TimeUnit.SECONDS).get(10, TimeUnit.SECONDS));
+    assertFalse(second.get(10, TimeUnit.SECONDS));
   }
 
   static void await(CountDownLatch latch) {
@@ -291,13 +357,20 @@ class RF_Runtime {
 @GlobalFunctionContainer
 class RF_Globals {
   @GlobalFunction
-  static void restoreRuntime(@In List<String> log, @In RF_Runtime runtime, @Resumed ResumedPrm resumed) {
+  static CompletableFuture<Void> restoreRuntime(
+      @In List<String> log, @In RF_Runtime runtime, @Resumed ResumedPrm resumed) {
     log.add("global restore " + resumed.isResumed());
-    resumed.restore(
-        () -> {
-          runtime.connection = "restored";
-          log.add("restored");
-        });
+    // Restores asynchronously: the Flow continues once it's done
+    return resumed
+        .restore(
+            () ->
+                CompletableFuture.runAsync(
+                    () -> {
+                      runtime.connection = "restored";
+                      log.add("restored");
+                    },
+                    CompletableFuture.delayedExecutor(20, TimeUnit.MILLISECONDS)))
+        .thenApply(ran -> null);
   }
 }
 

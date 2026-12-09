@@ -1,5 +1,8 @@
 package com.flower.conf;
 
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Supplier;
+
 /**
  * The resumed flag of a Flow instance, injected with {@link com.flower.anno.params.common.Resumed}.
  *
@@ -8,9 +11,9 @@ package com.flower.conf;
  * state (connections, caches, subscriptions, fields without {@code @Persist}) isn't: a function checks
  * the flag to know that it has to rebuild it, and clears it once that's done.
  *
- * <p>Prefer {@link #restore(Runnable)}: it rebuilds runtime state exactly once, even if called by
- * several functions, possibly concurrently, and keeps the flag set if rebuilding fails. All callers must
- * pass the same restorer, which rebuilds all of the runtime state.
+ * <p>Prefer {@link #restore(Supplier)}: it rebuilds runtime state exactly once, even if called by several
+ * functions, without blocking, and keeps the flag set if rebuilding fails. All callers must pass the same
+ * restorer, which rebuilds all of the runtime state.
  *
  * <p>One flag per Flow instance, shared by its Step, Transit and Global functions. Thread-safe.
  */
@@ -19,38 +22,44 @@ public interface ResumedPrm {
   boolean isResumed();
 
   /**
-   * Clears the flag. To be called after runtime state is restored successfully, e.g. {@code if
-   * (resumed.isResumed()) { restoreRuntimeState(); resumed.reset(); }}; {@link #restore(Runnable)} does
-   * that, thread-safely.
+   * Clears the flag. To be called after runtime state is restored by other means than {@link
+   * #restore(Supplier)}, e.g. {@code if (resumed.isResumed()) { restoreRuntimeState(); resumed.reset(); }}.
    *
-   * @throws IllegalStateException if called from inside {@link #restore(Runnable)}'s {@code restorer}
+   * @throws IllegalStateException if called from inside {@link #restore(Supplier)}'s {@code restorer}, while
+   *     it's being called
    */
   void reset();
 
   /**
-   * If the flag is set, runs {@code restorer}, then clears the flag. Calls are serialized: a call made
-   * while another one is running {@code restorer} waits for it to finish, so it never sees half-restored
-   * state, and then doesn't run its own {@code restorer} if the first one succeeded. If {@code restorer}
-   * throws, the exception is rethrown and the flag stays set, so the next call retries.
+   * If the flag is set, starts {@code restorer}, and clears the flag once its future succeeds. Never blocks:
+   * returns a future the caller can compose with, e.g. a Step function returning {@code
+   * resumed.restore(() -> client.connect()).thenCompose(ran -> doWork())}.
    *
-   * <p>Only one {@code restorer} ever runs, so every caller must pass the same one, restoring all of the
-   * runtime state: don't restore one part in one function and another part in another.
-   * {@code restorer} must not call {@code restore} or {@code reset} itself.
+   * <ul>
+   *   <li>Not resumed (or already restored): returns a completed {@code false}; {@code restorer} isn't called.
+   *   <li>Resumed: calls {@code restorer}, and returns a future completing with {@code true} once its future
+   *       succeeds, and the flag is cleared.
+   *   <li>A restore already running (e.g. started by another function): {@code restorer} isn't called; returns
+   *       a future completing when the running one does: {@code false} if it succeeds, or failing with it.
+   *   <li>{@code restorer} fails (throws, returns null, or its future fails): the returned future fails with
+   *       its exception, and the flag stays set, so the next call retries.
+   * </ul>
    *
-   * <p>{@code restorer} runs on the calling thread and should be quick, as Step functions mustn't
-   * block: e.g. create clients or caches lazily rather than connect.
+   * <p>Only one {@code restorer} runs at a time, and once one succeeds, no other runs: every caller must pass
+   * the same one, restoring all of the runtime state. {@code restorer} is called on the calling thread, so it
+   * mustn't block (as Step functions mustn't): start asynchronous work and return its future.
    *
-   * <p>Synchronous only: the flag is cleared as soon as {@code restorer} returns, so asynchronous work it
-   * starts may still be running, or fail later. To restore asynchronously, check {@link #isResumed()}
-   * and call {@link #reset()} once the restoring future succeeds, e.g. {@code
-   * restoreAsync().thenRun(resumed::reset)}; this isn't serialized, so concurrent functions may restore
-   * more than once.
+   * <p>{@code restorer} must not call {@code restore} or {@code reset}: while it's being called, such calls
+   * throw {@link IllegalStateException}; from its asynchronous part, a {@code restore} call would wait for the
+   * running restore, which waits for it.
    *
-   * @return true if this call ran {@code restorer} successfully
+   * @param restorer starts restoring runtime state; its future completes once it's restored
+   * @return completes with true if this call restored runtime state, false if there was nothing to restore or
+   *     another call restored it; fails if restoring failed
    * @throws NullPointerException if {@code restorer} is null, whether or not the flag is set
-   * @throws IllegalStateException if called from inside a {@code restorer}
+   * @throws IllegalStateException if called from inside a {@code restorer}, while it's being called
    */
-  boolean restore(Runnable restorer);
+  CompletableFuture<Boolean> restore(Supplier<? extends CompletableFuture<?>> restorer);
 
   /**
    * A standalone flag, e.g. to call a Step function directly in a unit test.

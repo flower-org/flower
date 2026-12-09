@@ -292,7 +292,7 @@ The corresponding function parameter must be of type `java.util.concurrent.Execu
 Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
 The corresponding function parameter must be of type `com.flower.eventbus.FlowEventBus`.
 
-- **@Resumed**: Injects the resumed flag (`ResumedPrm`) of the current Flow instance. It is set when the Flow is started with `FlowResumer.resume(...)` (see [Resuming a Flow from an Event boundary](#resuming-a-flow-from-an-event-boundary)), before any of its functions run, and never set for a normal run. Persisted state is restored on resume, runtime state (connections, caches, subscriptions, non-`@Persist` fields) isn't: `isResumed()` tells a function to rebuild it, `reset()` clears the flag once that's done. Prefer `restore(Runnable)`: it runs the restorer only if the flag is set, clears the flag only if the restorer succeeds (so a failure is retried by the next call), and is thread-safe - concurrent calls wait for the running restorer instead of seeing half-restored state. One flag per Flow instance, shared by all its Step and Transit Functions. `ResumedPrm.of(boolean)` creates a standalone flag, e.g. to unit-test a Step Function.
+- **@Resumed**: Injects the resumed flag (`ResumedPrm`) of the current Flow instance. It is set when the Flow is started with `FlowResumer.resume(...)` (see [Resuming a Flow from an Event boundary](#resuming-a-flow-from-an-event-boundary)), before any of its functions run, and never set for a normal run. Persisted state is restored on resume, runtime state (connections, caches, subscriptions, non-`@Persist` fields) isn't: `isResumed()` tells a function to rebuild it, `reset()` clears the flag once that's done. Prefer `restore(restorer)`: the restorer starts restoring and returns a `CompletableFuture` that completes once runtime state is restored. `restore` runs it only if the flag is set, never blocks, and returns a future to compose with: it clears the flag only once the restorer's future succeeds (so a failure is retried by the next call), and calls made while a restore is running don't start another one, but get a future that completes when the running one does, so they never see half-restored state. One flag per Flow instance, shared by all its Step and Transit Functions. `ResumedPrm.of(boolean)` creates a standalone flag, e.g. to unit-test a Step Function.
 Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
 The corresponding function parameter must be of type `com.flower.conf.ResumedPrm`.
 
@@ -302,13 +302,13 @@ The corresponding function parameter must be of type `com.flower.conf.ResumedPrm
   @State final Runtime runtime = new Runtime(); // never null, even on resume; its contents are runtime-only
 
   @StepFunction(transit = "afterPlaceOrder")
-  static void placeOrder(@In Runtime runtime, @Resumed ResumedPrm resumed /* , ... */) {
-    ensureRuntime(runtime, resumed);
-    // ... use runtime.client
+  static CompletableFuture<Void> placeOrder(@In Runtime runtime, @Resumed ResumedPrm resumed /* , ... */) {
+    return ensureRuntime(runtime, resumed).thenCompose(ignored -> runtime.client.placeOrder(/* ... */));
   }
 
-  static void ensureRuntime(Runtime runtime, ResumedPrm resumed) {
-    resumed.restore(() -> runtime.client = createClient());
+  static CompletableFuture<Boolean> ensureRuntime(Runtime runtime, ResumedPrm resumed) {
+    // connect() returns a CompletableFuture: Step functions mustn't block
+    return resumed.restore(() -> Client.connect().thenAccept(client -> runtime.client = client));
   }
   ```
 

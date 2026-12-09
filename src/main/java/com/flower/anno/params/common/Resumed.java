@@ -10,8 +10,8 @@ import java.lang.annotation.Target;
  *
  * <p>Get hold of the resumed flag of the current Flow instance: set if the Flow was started with
  * {@code FlowResumer.resume}, so its runtime (non-persisted) state has to be restored. Restore it
- * with {@code restore(Runnable)}, which runs once and clears the flag only if it succeeds. See {@link
- * com.flower.conf.ResumedPrm}.
+ * with {@code restore(...)}, which runs once, doesn't block, and clears the flag only if it succeeds. See
+ * {@link com.flower.conf.ResumedPrm}.
  *
  * <p>Can be used in Step, Transit and StepAndTransit functions (and GlobalFunctions called from
  * them), but not in Event functions: EventProfiles don't share the Flow's flag.
