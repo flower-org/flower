@@ -530,6 +530,32 @@ EventProfile: those of different EventProfiles run in parallel, so they don't he
 object.
 Only `FINALIZER` Event Functions run one after another across all EventProfiles, in `finalizerPriority` order.
 
+### Default EventProfiles
+
+An EventProfile registered as default is attached to every Flow of the engine, without being listed in the Flow's `@EventProfiles`, e.g. for logging, metrics or persistence:
+
+```java
+flower.registerEventProfile(MetricsProfile.class, true);                           // default
+flower.registerEventProfile(AuditProfile.class, true, () -> new AuditProfile(log)); // default, with a state factory
+```
+
+A Flow opts out with `@DisableEventProfiles`:
+
+```java
+@FlowType(firstStep = "start")
+@DisableEventProfiles({MetricsProfile.class})            // the other defaults still apply
+class QuietFlow { ... }
+
+@FlowType(firstStep = "start")
+@EventProfiles({AuditProfile.class})
+@DisableEventProfiles(disableAllExternal = true)          // no defaults; its own @EventProfiles still apply
+class IsolatedFlow { ... }
+```
+
+At `initialize()`, a Flow's EventProfiles are: the defaults (unless `disableAllExternal = true`), plus its `@EventProfiles`, minus those listed in `@DisableEventProfiles`. A Flow with `@FlowType(extendz = Parent.class)` inherits its parent's `@EventProfiles` and `@DisableEventProfiles`; listing a profile in its own `@EventProfiles` re-enables one the parent disabled, and `disableAllExternal = true` on the child drops both the defaults and the parent's profiles. `flower.getEventProfiles(flowType)` returns the result, after `initialize()`.
+
+Defaults belong to one engine (one `Flower`), and must be registered before `initialize()`; `registerFlowWithDependencies` doesn't discover them.
+
 ### Event Function exceptions
 
 Exceptions raised by `NON_BLOCKING`, `BLOCKING` and `SYNCHRONIZED` Event Functions don't affect the Flow, but they're reported to the Flower engine's `EventExceptionHandler`, together with context: Flow info, `EventType`, EventProfile, Event Function name and its concurrency (`EventFunctionFailure`). `FINALIZER` exceptions fail the Flow instead, and aren't reported to the handler.
