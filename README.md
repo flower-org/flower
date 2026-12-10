@@ -592,7 +592,7 @@ All `EventType`s are supported. Besides the state, each needs exactly the data t
 | `AFTER_FLOW` | - | nothing: the Flow completes with the given state |
 | `FLOW_EXCEPTION` | `flowException` | nothing: the Flow fails with it |
 
-`resume(...)` throws `IllegalArgumentException` if the data doesn't fit the Flow type and the Event: an unknown Step, missing or extra data, a step exception for a Transit Function that doesn't catch exceptions, an EventProfile not attached to the Flow, or a FlowId that is already running. See `FlowResume` for details.
+`resume(...)` throws `IllegalArgumentException` if the data doesn't fit the Flow type and the Event: an unknown Step, missing or extra data, a step exception for a Transit Function that doesn't catch exceptions, an EventProfile not attached to the Flow, or a FlowId that is already running. See `FlowResume` for details. "Attached" refers to the Flow's actual class: `resume` passes a child Flow's state (`@FlowType(extendz)`) on to the child's resumer, and since EventProfiles aren't inherited, the given EventProfile states must be among `getEventProfiles(state.getClass())`, not those of the type the resumer was obtained for.
 
 A resumed Flow has its `@Resumed` flag set (see [Flower engine parameters](#flower-engine-parameters)), so its Step and Transit Functions can tell that runtime state has to be restored, and restore it once with `restore(...)`.
 

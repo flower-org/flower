@@ -170,7 +170,13 @@ public final class FlowResume<T> {
       return this;
     }
 
-    /** State of one of the Flow's EventProfiles, keyed by its class. Default: a fresh instance. */
+    /**
+     * State of one of the Flow's EventProfiles, keyed by its class. Default: a fresh instance.
+     *
+     * <p>The EventProfile must be attached to the Flow's actual class, {@code
+     * getEventProfiles(state.getClass())}, not to the type the {@code FlowResumer} was obtained for: {@code resume}
+     * passes a child Flow's state on to the child's resumer, and EventProfiles aren't inherited.
+     */
     public Builder<T> eventProfileState(Object eventProfileState) {
       Objects.requireNonNull(eventProfileState, "eventProfileState");
       Class<?> type = eventProfileState.getClass();
