@@ -1,6 +1,6 @@
 package com.flower.engine.configuration;
 
-import com.flower.anno.event.DisableEventProfiles;
+import com.flower.anno.event.DisableDefaultEventProfiles;
 import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.flow.FlowType;
 import com.flower.anno.flow.GlobalFunctionContainer;
@@ -17,7 +17,7 @@ import java.util.Set;
  * Finds the Flower types (Flows, EventProfiles, Global Function containers) a Flower type refers to:
  * classes in its annotation attributes ({@code @EventProfiles}, {@code @StepCall}, {@code @EventCall},
  * {@code @FlowType(extendz)}, ...) and in its function parameter types ({@code FlowFactoryPrm<ChildFlow>},
- * ...), including those of its superclasses. {@code @DisableEventProfiles} is ignored: it refers to
+ * ...), including those of its superclasses. {@code @DisableDefaultEventProfiles} is ignored: it refers to
  * EventProfiles the Flow doesn't use.
  */
 final class FlowDependencies {
@@ -49,7 +49,7 @@ final class FlowDependencies {
 
   static void addFromAnnotations(Annotation[] annotations, Set<Class<?>> referenced) {
     for (Annotation annotation : annotations) {
-      if (annotation instanceof DisableEventProfiles) {
+      if (annotation instanceof DisableDefaultEventProfiles) {
         continue;
       }
       for (Method attribute : annotation.annotationType().getDeclaredMethods()) {

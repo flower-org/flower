@@ -5,9 +5,16 @@ import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
 import java.lang.annotation.Target;
 
-/** EventProfile binding to a Flow */
+/**
+ * Binds EventProfiles to a Flow, in addition to the engine's default EventProfiles (see {@link
+ * DisableDefaultEventProfiles}).
+ *
+ * <p>Not inherited by child Flows ({@code @FlowType(extendz)}): each concrete Flow lists the EventProfiles it
+ * needs, including its parent's. Not allowed on abstract Flows, which never run and get no EventProfiles, not
+ * even defaults. Listing a profile that is also in the Flow's {@link DisableDefaultEventProfiles} is an error.
+ */
 @Retention(RetentionPolicy.RUNTIME)
-@Target({ElementType.TYPE_USE})
+@Target({ElementType.TYPE})
 public @interface EventProfiles {
   /** @return Event profiles */
   Class<?>[] value() default {};

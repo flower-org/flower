@@ -539,20 +539,20 @@ flower.registerEventProfile(MetricsProfile.class, true);                        
 flower.registerEventProfile(AuditProfile.class, true, () -> new AuditProfile(log)); // default, with a state factory
 ```
 
-A Flow opts out with `@DisableEventProfiles`:
+A Flow opts out of defaults with `@DisableDefaultEventProfiles`:
 
 ```java
 @FlowType(firstStep = "start")
-@DisableEventProfiles({MetricsProfile.class})            // the other defaults still apply
+@DisableDefaultEventProfiles({MetricsProfile.class})     // the other defaults still apply
 class QuietFlow { ... }
 
 @FlowType(firstStep = "start")
 @EventProfiles({AuditProfile.class})
-@DisableEventProfiles(disableAllExternal = true)          // no defaults; its own @EventProfiles still apply
+@DisableDefaultEventProfiles(all = true)                 // no defaults; its own @EventProfiles still apply
 class IsolatedFlow { ... }
 ```
 
-At `initialize()`, a Flow's EventProfiles are: the defaults (unless `disableAllExternal = true`), plus its `@EventProfiles`, minus those listed in `@DisableEventProfiles`. A Flow with `@FlowType(extendz = Parent.class)` inherits its parent's `@EventProfiles` and `@DisableEventProfiles`; listing a profile in its own `@EventProfiles` re-enables one the parent disabled, and `disableAllExternal = true` on the child drops both the defaults and the parent's profiles. `flower.getEventProfiles(flowType)` returns the result, after `initialize()`.
+At `initialize()`, a Flow's EventProfiles are: the defaults, minus those disabled with `@DisableDefaultEventProfiles` (`value`, or `all = true`), plus its `@EventProfiles`. Disabling a profile that isn't a default of the engine has no effect, since defaults are per engine; listing a class that isn't an `@EventProfileContainer`, listing a profile in both annotations, or setting both or neither of `value` and `all`, fails `initialize()`. Neither annotation is inherited: a Flow with `@FlowType(extendz = Parent.class)` gets only the defaults and its own `@EventProfiles` / `@DisableDefaultEventProfiles`, so a child that needs its parent's profiles or disables repeats them. For the same reason, an abstract Flow, which never runs, can't have either annotation, and gets no EventProfiles, not even defaults. `flower.getEventProfiles(flowType)` returns the result, after `initialize()`.
 
 Defaults belong to one engine (one `Flower`), and must be registered before `initialize()`; `registerFlowWithDependencies` doesn't discover them.
 

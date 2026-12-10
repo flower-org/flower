@@ -24,6 +24,7 @@ import com.flower.engine.runner.step.InternalTransition;
 import com.flower.engine.runner.step.StepCallContext;
 import com.flower.engine.runner.step.StepCallContextCreator;
 import com.google.common.base.Preconditions;
+import java.lang.reflect.Modifier;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -113,19 +114,13 @@ public class FlowCallContextCreator {
     // TODO: validate existence and types of flow parameters in EventFunctions
     // TODO: get EventProfiles for the FlowType
 
+    // An abstract Flow never runs (runFlow and resume dispatch to the concrete class), so it gets no EventProfiles,
+    // not even defaults: they may not fit it, e.g. a @FlowState parameter typed as a concrete child Flow.
     Set<Class<?>> eventProfileTypes = new HashSet<>();
-    boolean disableAllExternalProfiles =
-        (flowTypeRecord.disableEventProfiles != null) && flowTypeRecord.disableAllExternal;
-    if (!disableAllExternalProfiles) {
-      eventProfileTypes.addAll(defaultEventProfiles);
-    }
-    if (flowTypeRecord.eventProfiles != null) {
+    if (!Modifier.isAbstract(flowTypeRecord.flowType.getModifiers())) {
+      if (!flowTypeRecord.disableAllDefaultEventProfiles) eventProfileTypes.addAll(defaultEventProfiles);
+      eventProfileTypes.removeAll(flowTypeRecord.disabledDefaultEventProfiles);
       eventProfileTypes.addAll(flowTypeRecord.eventProfiles);
-    }
-    if (flowTypeRecord.disableEventProfiles != null) {
-      for (Class<?> eventProfileToDisable : flowTypeRecord.disableEventProfiles) {
-        eventProfileTypes.remove(eventProfileToDisable);
-      }
     }
 
     Map<Class<?>, EventProfileForFlowTypeCallContext> eventContexts = new HashMap<>();

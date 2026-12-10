@@ -1,5 +1,6 @@
 package com.flower.events;
 
+import com.flower.anno.event.Concurrency;
 import com.flower.anno.event.EventFunction;
 import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventProfiles;
@@ -68,7 +69,7 @@ class TestEventProfileFlowParameters {
         System.out.println("TestEventProfile: constructor");
     }
 
-    @EventFunction(types = EventType.FLOW_EXCEPTION)
+    @EventFunction(types = EventType.FLOW_EXCEPTION, concurrency = Concurrency.BLOCKING) // the test reads DETECTED_EXCEPTION right after the Flow completes
     public static void flowExceptionEvent(@InFromFlow @Nullable String username,
                                           @FlowException Throwable flowException) {
         UseFlowParametersInEventProfileTest.DETECTED_EXCEPTION = flowException;

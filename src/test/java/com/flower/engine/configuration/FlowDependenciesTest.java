@@ -4,7 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-import com.flower.anno.event.DisableEventProfiles;
+import com.flower.anno.event.DisableDefaultEventProfiles;
 import com.flower.anno.event.EventCall;
 import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventProfiles;
@@ -208,7 +208,7 @@ class FD_RepoFlow {
 
 @FlowType(firstStep = "spawn")
 @EventProfiles({FD_Profile.class})
-@DisableEventProfiles({FD_DisabledProfile.class})
+@DisableDefaultEventProfiles({FD_DisabledProfile.class})
 class FD_Parent {
   @StepFunction(transit = "afterSpawn")
   static void spawn(

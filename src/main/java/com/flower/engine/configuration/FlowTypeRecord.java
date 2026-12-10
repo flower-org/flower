@@ -1,8 +1,9 @@
 package com.flower.engine.configuration;
 
-import com.flower.anno.event.DisableEventProfiles;
+import com.flower.anno.event.DisableDefaultEventProfiles;
 import com.flower.anno.event.EventCall;
 import com.flower.anno.event.EventFunction;
+import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventProfiles;
 import com.flower.anno.flow.FlowType;
 import com.flower.anno.flow.State;
@@ -54,12 +55,12 @@ public class FlowTypeRecord extends ContainerRecord {
   public Map<String, StepAndTransitCallRecord> stepAndTransitCalls;
 
   public @Nullable
-  DisableEventProfiles disableEventProfilesAnno;
+  DisableDefaultEventProfiles disableDefaultEventProfilesAnno;
   public @Nullable
   EventProfiles eventProfilesAnno;
   public Set<Class<?>> eventProfiles;
-  public Set<Class<?>> disableEventProfiles;
-  public boolean disableAllExternal;
+  public Set<Class<?>> disabledDefaultEventProfiles;
+  public boolean disableAllDefaultEventProfiles;
 
   public FlowGenericParametersRecord genericParameters;
   final Map<Class<?>, String> eventProfileContainerNameByClass;
@@ -94,8 +95,8 @@ public class FlowTypeRecord extends ContainerRecord {
     stepAndTransitCalls = new HashMap<>();
 
     eventProfiles = new HashSet<>();
-    disableEventProfiles = new HashSet<>();
-    disableAllExternal = false;
+    disabledDefaultEventProfiles = new HashSet<>();
+    disableAllDefaultEventProfiles = false;
   }
 
   @Nullable
@@ -303,17 +304,41 @@ public class FlowTypeRecord extends ContainerRecord {
         stepAndTransitCalls.put(stepAndTransitCall.getKey(), stepAndTransitCall.getValue());
     }
 
-    // 7. EventProfiles
-    if (!disableAllExternal) {
-      // Merge disabled profiles
-      disableEventProfiles.addAll(parent.disableEventProfiles);
-      // In case parent disables a profile but a child has it in its bindings, child bindings take
-      // precedence and a profile is enabled, so we remove it from disableEventProfiles
-      for (Class<?> eventProfile : eventProfiles)
-        if (parent.disableEventProfiles.contains(eventProfile))
-          disableEventProfiles.remove(eventProfile);
-      // Merge event profiles
-      eventProfiles.addAll(parent.eventProfiles);
+    // EventProfiles (@EventProfiles, @DisableDefaultEventProfiles) are not inherited: a child Flow declares its own.
+  }
+
+  void validateEventProfileAnnotations() {
+    if (Modifier.isAbstract(flowType.getModifiers())
+        && (eventProfilesAnno != null || disableDefaultEventProfilesAnno != null)) {
+      throw new IllegalStateException(
+          String.format(
+              "Abstract Flow can't have @EventProfiles or @DisableDefaultEventProfiles: it never runs, and child "
+                  + "Flows don't inherit them; declare them on the concrete Flows. Flow: [%s]",
+              flowTypeName));
+    }
+    if (disableDefaultEventProfilesAnno != null
+        && disableAllDefaultEventProfiles == !disabledDefaultEventProfiles.isEmpty()) {
+      throw new IllegalStateException(
+          String.format(
+              "@DisableDefaultEventProfiles must set either value or all = true, not both or neither. Flow: [%s]",
+              flowTypeName));
+    }
+    for (Class<?> disabled : disabledDefaultEventProfiles) {
+      if (!disabled.isAnnotationPresent(EventProfileContainer.class)) {
+        throw new IllegalStateException(
+            String.format(
+                "@DisableDefaultEventProfiles lists a class that isn't an @EventProfileContainer. Flow: [%s] "
+                    + "Class: [%s]",
+                flowTypeName, disabled.getName()));
+      }
+    }
+    Set<Class<?>> listedAndDisabled = new HashSet<>(eventProfiles);
+    listedAndDisabled.retainAll(disabledDefaultEventProfiles);
+    if (!listedAndDisabled.isEmpty()) {
+      throw new IllegalStateException(
+          String.format(
+              "EventProfiles both in @EventProfiles and @DisableDefaultEventProfiles. Flow: [%s] EventProfiles: %s",
+              flowTypeName, listedAndDisabled));
     }
   }
 
@@ -346,14 +371,15 @@ public class FlowTypeRecord extends ContainerRecord {
     stepAndTransitCalls = loadStepAndTransitCalls(flowType, flowTypeName, firstStepName);
     stepAndTransits = loadStepAndTransits(flowType, flowTypeName, firstStepName);
 
-    disableEventProfilesAnno = getAnnotationOrNull(flowType, DisableEventProfiles.class);
+    disableDefaultEventProfilesAnno = getAnnotationOrNull(flowType, DisableDefaultEventProfiles.class);
     eventProfilesAnno = getAnnotationOrNull(flowType, EventProfiles.class);
 
-    if (disableEventProfilesAnno != null) {
-      disableEventProfiles.addAll(Arrays.asList(disableEventProfilesAnno.value()));
-      disableAllExternal = disableEventProfilesAnno.disableAllExternal();
+    if (disableDefaultEventProfilesAnno != null) {
+      disabledDefaultEventProfiles.addAll(Arrays.asList(disableDefaultEventProfilesAnno.value()));
+      disableAllDefaultEventProfiles = disableDefaultEventProfilesAnno.all();
     }
     if (eventProfilesAnno != null) eventProfiles.addAll(Arrays.asList(eventProfilesAnno.value()));
+    validateEventProfileAnnotations();
 
     if (parent != null) mergeWithParent(parent);
 

@@ -1,5 +1,6 @@
 package com.flower.events;
 
+import com.flower.anno.event.Concurrency;
 import com.flower.anno.event.EventFunction;
 import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventProfiles;
@@ -7,32 +8,48 @@ import com.flower.anno.event.EventType;
 import com.flower.anno.flow.FlowType;
 import com.flower.anno.functions.SimpleStepFunction;
 import com.flower.anno.params.events.EventInfo;
-import com.flower.anno.params.events.FlowInfo;
 import com.flower.anno.params.transit.Terminal;
 import com.flower.conf.FlowExec;
-import com.flower.conf.FlowFuture;
-import com.flower.conf.FlowInfoPrm;
 import com.flower.conf.Transition;
 import com.flower.engine.Flower;
+import java.util.List;
+import java.util.Set;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ExecutionException;
 
 import org.junit.jupiter.api.Test;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
 public class FlowInheritanceForEventFunctionProfilesTest {
+  static final List<String> FIRED = new CopyOnWriteArrayList<>();
+
   @Test
-  public void testInheritanceWithStateOverride() throws ExecutionException, InterruptedException {
+  public void childFlowRunsOnlyItsOwnEventProfiles() throws ExecutionException, InterruptedException {
+    FIRED.clear();
     Flower flower = new Flower();
-    flower.registerFlow(E3_TestFlow1.class);
-    flower.registerFlow(E3_TestChildFlow1_1.class);
-    flower.registerEventProfile(E3_TestEventProfile1.class);
-    flower.registerEventProfile(E3_TestEventProfile2.class);
+    try {
+      flower.registerFlow(E3_TestFlow1.class);
+      flower.registerFlow(E3_TestChildFlow1_1.class);
+      flower.registerEventProfile(E3_TestEventProfile1.class);
+      flower.registerEventProfile(E3_TestEventProfile2.class);
 
-    flower.initialize();
+      flower.initialize();
 
-    FlowExec<E3_TestChildFlow1_1> flowExec = flower.getFlowExec(E3_TestChildFlow1_1.class);
+      // EventProfiles aren't inherited: the child has only its own
+      assertEquals(Set.of(E3_TestEventProfile1.class), flower.getEventProfiles(E3_TestFlow1.class));
+      assertEquals(Set.of(E3_TestEventProfile2.class), flower.getEventProfiles(E3_TestChildFlow1_1.class));
 
-    FlowFuture<E3_TestChildFlow1_1> future = flowExec.runFlow(new E3_TestChildFlow1_1());
-    E3_TestChildFlow1_1 child = future.getFuture().get();
+      FlowExec<E3_TestChildFlow1_1> flowExec = flower.getFlowExec(E3_TestChildFlow1_1.class);
+      flowExec.runFlow(new E3_TestChildFlow1_1()).getFuture().get();
+
+      assertTrue(FIRED.contains("Profile2 " + EventType.BEFORE_FLOW), FIRED.toString());
+      assertTrue(FIRED.contains("Profile2 " + EventType.AFTER_FLOW), FIRED.toString());
+      assertTrue(FIRED.stream().noneMatch(event -> event.startsWith("Profile1 ")), FIRED.toString());
+    } finally {
+      flower.shutdownScheduler();
+    }
   }
 }
 
@@ -55,6 +72,7 @@ class E3_TestEventProfile1 {
   public E3_TestEventProfile1() {}
 
   @EventFunction(
+      concurrency = Concurrency.BLOCKING, // AFTER_FLOW must be recorded before the Flow future completes
       types = {
         EventType.BEFORE_FLOW,
         EventType.AFTER_FLOW,
@@ -68,8 +86,8 @@ class E3_TestEventProfile1 {
         EventType.AFTER_TRANSIT,
         EventType.FLOW_EXCEPTION
       })
-  static void event(@FlowInfo FlowInfoPrm flowInfo, @EventInfo EventType event) {
-    System.out.printf("Profile1 %s : Flow %s%n", event, flowInfo);
+  static void event(@EventInfo EventType event) {
+    FlowInheritanceForEventFunctionProfilesTest.FIRED.add("Profile1 " + event);
   }
 }
 
@@ -78,6 +96,7 @@ class E3_TestEventProfile2 {
   public E3_TestEventProfile2() {}
 
   @EventFunction(
+      concurrency = Concurrency.BLOCKING, // AFTER_FLOW must be recorded before the Flow future completes
       types = {
         EventType.BEFORE_FLOW,
         EventType.AFTER_FLOW,
@@ -91,7 +110,7 @@ class E3_TestEventProfile2 {
         EventType.AFTER_TRANSIT,
         EventType.FLOW_EXCEPTION
       })
-  static void event(@FlowInfo FlowInfoPrm flowInfo, @EventInfo EventType event) {
-    System.out.printf("Profile2 %s : Flow %s%n", event, flowInfo);
+  static void event(@EventInfo EventType event) {
+    FlowInheritanceForEventFunctionProfilesTest.FIRED.add("Profile2 " + event);
   }
 }

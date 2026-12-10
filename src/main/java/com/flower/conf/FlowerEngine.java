@@ -60,7 +60,7 @@ public interface FlowerEngine {
    * Registers an EventProfile.
    *
    * @param eventProfileContainer EventProfile type; can't be generic
-   * @param isDefault true - attached to every Flow, unless disabled with {@code @DisableEventProfiles}
+   * @param isDefault true - attached to every Flow, unless disabled with {@code @DisableDefaultEventProfiles}
    */
   void registerEventProfile(Class<?> eventProfileContainer, boolean isDefault);
 
@@ -82,7 +82,7 @@ public interface FlowerEngine {
    * not by the states.
    *
    * @param eventProfileContainer EventProfile type; can't be generic
-   * @param isDefault true - attached to every Flow, unless disabled with {@code @DisableEventProfiles}
+   * @param isDefault true - attached to every Flow, unless disabled with {@code @DisableDefaultEventProfiles}
    * @param stateFactory creates a new state for each Flow; must return an instance of exactly {@code
    *     eventProfileContainer} (not a subclass), never null; thread-safe
    * @param <P> EventProfile type
@@ -145,8 +145,9 @@ public interface FlowerEngine {
   Set<Class<?>> getFlowTypes();
 
   /**
-   * The EventProfiles attached to Flows of {@code flowType}: from {@code @EventProfiles}, plus default
-   * EventProfiles, minus those disabled with {@code @DisableEventProfiles}.
+   * The EventProfiles attached to Flows of {@code flowType}: default EventProfiles, minus those disabled with
+   * {@code @DisableDefaultEventProfiles}, plus those from {@code @EventProfiles}. Empty for an abstract Flow
+   * type, which never runs.
    *
    * @param flowType registered Flow type
    * @return EventProfile types, unmodifiable

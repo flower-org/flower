@@ -9,7 +9,7 @@ public interface InternalFlowExec<T> extends FlowExec<T> {
   FlowFuture<T> runChildFlow(FlowId parentFlowId, T flow, Duration startupDelay);
 
   /**
-   * @return EventProfiles attached to this Flow type, after defaults and {@code @DisableEventProfiles};
+   * @return EventProfiles attached to this Flow type, after defaults and {@code @DisableDefaultEventProfiles};
    *     unmodifiable
    */
   Set<Class<?>> getEventProfiles();
