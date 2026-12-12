@@ -2,8 +2,9 @@ package com.flower.conf;
 
 /**
  * What the engine does with a preset {@code @State(init = Init.INJECTED)} field: one that is already non-null
- * when the Flow (or EventProfile instance) is created, e.g. set by a constructor, a state factory, or restored by
- * a custom state serializer. Set with {@link FlowerEngine#setPresetInjectedFields}; defaults to {@link #FAIL}.
+ * when the Flow (or EventProfile instance) is created, e.g. set by a constructor, a state factory, or custom
+ * state-restoration code before {@link FlowResumer#resume}. Set with {@link
+ * FlowerEngine#setPresetInjectedFields}; defaults to {@link #FAIL}.
  */
 public enum PresetInjectedFields {
   /** The Flow fails: its future fails, and no Events fire. */

@@ -15,8 +15,11 @@ import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventProfiles;
 import com.flower.anno.event.EventType;
 import com.flower.anno.flow.FlowType;
+import com.flower.anno.flow.GlobalFunctionContainer;
 import com.flower.anno.flow.Init;
 import com.flower.anno.flow.State;
+import com.flower.anno.functions.GlobalFunction;
+import com.flower.anno.functions.SimpleStepCall;
 import com.flower.anno.functions.SimpleStepFunction;
 import com.flower.anno.functions.StepFunction;
 import com.flower.anno.functions.TransitFunction;
@@ -24,7 +27,9 @@ import com.flower.anno.params.common.In;
 import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
 import com.flower.anno.params.events.InFromFlow;
+import com.flower.anno.params.step.FlowFactory;
 import com.flower.anno.params.transit.Terminal;
+import com.flower.conf.FlowFactoryPrm;
 import com.flower.conf.FlowResume;
 import com.flower.conf.InOutPrm;
 import com.flower.conf.OutPrm;
@@ -34,6 +39,7 @@ import com.flower.di.other.DI_CrossPackageSub;
 import com.flower.di.other.DI_RenameChild;
 import com.flower.engine.Flower;
 import java.io.Serializable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -217,6 +223,32 @@ public class DependencyInjectionTest {
         flower -> {
           flower.registerDependencyInjectionProfile(DI_Deps.class, new DI_RealDeps("default"), true);
           assertFails(() -> flower.registerFlow(DI_DisableValueFlow.class), "has no provider");
+        });
+  }
+
+  @Test
+  void injectOfDefaultProfile_attachedOnce() throws Exception {
+    withFlower(
+        flower -> {
+          flower.registerDependencyInjectionProfile(DI_Deps.class, new DI_RealDeps("default"), true);
+          // DI_Flow also lists DI_Deps in @Inject: no collision with itself
+          flower.registerFlow(DI_Flow.class);
+          flower.initialize();
+          assertEquals("default", run(flower, DI_Flow.class, new DI_Flow()).result);
+        });
+  }
+
+  @Test
+  void disableAllDefaults_includesDefaultsRegisteredLater() throws Exception {
+    withFlower(
+        flower -> {
+          flower.registerDependencyInjectionProfile(DI_Deps.class, new DI_RealDeps("injected"));
+          flower.registerFlow(DI_DisableAllInjectFlow.class);
+          // Also provides client: would collide, but the Flow disables all defaults
+          flower.registerDependencyInjectionProfile(DI_OtherDeps.class, () -> new DI_Client("default"), true);
+          flower.initialize();
+          assertEquals(
+              "injected", run(flower, DI_DisableAllInjectFlow.class, new DI_DisableAllInjectFlow()).client.name);
         });
   }
 
@@ -482,6 +514,29 @@ public class DependencyInjectionTest {
             assertFails(flower::initialize, "can't refer to @State(init = INJECTED) field");
           });
     }
+  }
+
+  @Test
+  void outThroughGlobalFunctionCallToInjectedField_rejected() throws Exception {
+    withFlower(
+        flower -> {
+          flower.registerDependencyInjectionProfile(DI_Deps.class, new DI_RealDeps("a"));
+          flower.registerGlobalFunctions(DI_Globals.class);
+          flower.registerFlow(DI_GlobalOutFlow.class);
+          assertFails(flower::initialize, "can't refer to @State(init = INJECTED) field");
+        });
+  }
+
+  @Test
+  void childFlowFromFlowFactory_injectedWithItsOwnProfiles() throws Exception {
+    withFlower(
+        flower -> {
+          flower.registerDependencyInjectionProfile(DI_Deps.class, new DI_RealDeps("child client"));
+          flower.registerFlowWithDependencies(DI_ParentFlow.class);
+          flower.initialize();
+          // The parent has no @Inject; the child, DI_Flow, gets its own
+          assertEquals("child client", run(flower, DI_ParentFlow.class, new DI_ParentFlow()).childResult);
+        });
   }
 
   @Test
@@ -1216,6 +1271,18 @@ class DI_DisableAllFlow {
 }
 
 @FlowType(firstStep = "step")
+@Inject(DI_Deps.class)
+@DisableDefaultDependencyInjection(all = true)
+class DI_DisableAllInjectFlow {
+  @State(init = Init.INJECTED) DI_Client client;
+
+  @SimpleStepFunction
+  static Transition step(@Terminal Transition end) {
+    return end;
+  }
+}
+
+@FlowType(firstStep = "step")
 @DisableDefaultDependencyInjection(DI_Deps.class)
 class DI_DisableValueFlow {
   @State(init = Init.INJECTED) DI_Client client;
@@ -1451,6 +1518,48 @@ class DI_ReturnToFlow {
   @TransitFunction
   static Transition transit(@Terminal Transition end) {
     return end;
+  }
+}
+
+@GlobalFunctionContainer
+class DI_Globals {
+  @GlobalFunction
+  static Transition replace(@Out OutPrm<DI_Client> client, @Terminal Transition end) {
+    client.setOutValue(new DI_Client("replaced"));
+    return end;
+  }
+}
+
+/** Writes its INJECTED field through a Global Function call. */
+@FlowType(firstStep = "step")
+@Inject(DI_Deps.class)
+class DI_GlobalOutFlow {
+  @State(init = Init.INJECTED) DI_Client client;
+
+  @SimpleStepCall(globalFunctionContainer = DI_Globals.class, globalFunctionName = "replace")
+  static Transition step(@Out OutPrm<DI_Client> client, @Terminal Transition end) {
+    return null;
+  }
+}
+
+/** Runs DI_Flow as a child Flow; has no DI itself. */
+@FlowType(firstStep = "runChild")
+class DI_ParentFlow {
+  @State @Nullable String childResult;
+
+  @SimpleStepFunction
+  static CompletableFuture<Transition> runChild(
+      @FlowFactory FlowFactoryPrm<DI_Flow> childFlowFactory,
+      @Out OutPrm<String> childResult,
+      @Terminal Transition end) {
+    return childFlowFactory
+        .runChildFlow(new DI_Flow())
+        .getFuture()
+        .thenApply(
+            child -> {
+              childResult.setOutValue(child.result);
+              return end;
+            });
   }
 }
 

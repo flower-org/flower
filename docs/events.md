@@ -49,6 +49,11 @@ flowchart TD
 
 Notes:
 
+- Flow creation includes [Dependency Injection](dependency-injection.md) into the Flow and each EventProfile,
+  followed by non-null verification of `INITIALIZED` / `INJECTED` fields, before `BEFORE_FLOW`.
+  Constructors and EventProfile state factories run before their fields are injected. A creation failure
+  fails the future without firing any Events, including `FLOW_EXCEPTION`; already injected fields aren't
+  rolled back.
 - `AFTER_STEP` of a Step fires only when the Flow moves to a different Step, or finishes. It fires as soon
   as the Transition is decided, *before* the Transition delay: the Step is done, and the delay belongs to
   the Transition. `BEFORE_STEP` of the next Step fires after the delay, when the Flow enters it.
@@ -176,13 +181,19 @@ particular order, and can even outlive the Flow. See
 Event Functions are static, and get everything through parameters.
 
 **EventProfile state.** An EventProfile's `@State` fields belong to one instance of the profile per Flow
-instance, created with its default constructor when the Flow is created. `@In` / `@Out` / `@InOut` refer to
-these fields, not to the Flow's state:
+instance, created with its registered state factory or no-arg constructor, or supplied in `FlowResume`.
+`@In` / `@Out` / `@InOut` refer to these fields, not to the Flow's state:
 
 - `@Out` / `@InOut` are only allowed in `SYNCHRONIZED` and `FINALIZER` Event Functions (rejected at
   `initialize()` otherwise), so state updates never race;
 - parameters are read when the Event fires, so Event Functions of the same Event don't see each other's
   updates; the next Event does.
+
+**Injected dependencies.** An EventProfile can declare `@State(init = Init.INJECTED)` fields and read them with
+`@In`, including at `BEFORE_FLOW`. It gets its own `@Inject` plus engine-default DI profiles, not the Flow's
+attachments. Injected fields are read-only even in `SYNCHRONIZED` / `FINALIZER` functions; use separate State
+fields for per-Flow data. Shared dependency objects must be thread-safe across Flows. See
+[Injecting into an EventProfile](dependency-injection.md#injecting-into-an-eventprofile).
 
 **Initialization check.** `initialize()` verifies that an Event Function never reads a field that may still
 be null. A field counts as initialized for an Event if:

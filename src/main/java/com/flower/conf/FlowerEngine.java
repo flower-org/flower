@@ -41,7 +41,8 @@ public interface FlowerEngine {
    * Sets what happens to a preset {@code @State(init = Init.INJECTED)} field, one already non-null when a Flow
    * or EventProfile instance is created: fail the Flow, keep the value, or overwrite it with the injected one.
    * Defaults to {@link PresetInjectedFields#FAIL}. Can be changed at any time; applies to Flows created
-   * afterwards, new or resumed.
+   * afterwards, new or resumed. Read once per creation, for both the Flow and its EventProfiles. No policy
+   * bypasses registration-time provider validation. Resumes after AFTER_FLOW or FLOW_EXCEPTION don't inject.
    *
    * @param policy policy
    */
@@ -73,8 +74,8 @@ public interface FlowerEngine {
    *     @DisableDefaultDependencyInjection}
    * @param <P> DI profile type
    * @throws IllegalStateException if the type or its getters are invalid, it's already registered, it breaks a
-   *     Flow or EventProfile already registered, or the engine is initialized: Flows are bound to their DI
-   *     profiles once, in {@link #initialize}
+   *     Flow or EventProfile already registered, or {@link #initialize} has been called: DI registration is
+   *     frozen when initialization starts
    */
   <P> void registerDependencyInjectionProfile(Class<P> type, P instance, boolean isDefault);
 
@@ -157,9 +158,10 @@ public interface FlowerEngine {
 
   /**
    * Registers an EventProfile whose state, one per Flow, is created by {@code stateFactory} instead of the
-   * EventProfile's no-arg constructor. Event Functions are static, so this is how an EventProfile gets
-   * per-engine dependencies (e.g. a store, or a client): a {@code @State final} field set by the factory, read
-   * with {@code @In}.
+   * EventProfile's no-arg constructor. Event Functions are static, so per-engine dependencies reach them
+   * through the profile's state: either via Dependency Injection ({@code @Inject} + {@code @State(init =
+   * Init.INJECTED)}, see {@link #registerDependencyInjectionProfile}), or via a {@code @State final} field set
+   * by this factory (e.g. when an extension wires private runtime objects without exposing a DI profile).
    *
    * <p>Register it before {@link #registerFlowWithDependencies} discovers it, which would register it without
    * the factory. States given on resume ({@link FlowResume}) are used as they are, without the factory.
@@ -196,6 +198,9 @@ public interface FlowerEngine {
    * Creates a new state of a registered EventProfile, the same way the engine does for a new Flow: with its
    * state factory if it was registered with one, otherwise with its no-arg constructor (which may be private).
    * E.g. for a persistence layer that restores saved fields into it, then passes it to {@link FlowResume}.
+   *
+   * <p>This only constructs the state; it doesn't inject its {@code @State(init = Init.INJECTED)} fields.
+   * Injection and initialized-field verification happen when the Flow execution instance is created.
    *
    * @param eventProfileContainer registered EventProfile type
    * @param <P> EventProfile type

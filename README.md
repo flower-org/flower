@@ -31,6 +31,8 @@ Flower is a lightweight workflow engine.
 
 [Events and Event Concurrency](#events-and-event-concurrency)
 
+[Dependency Injection](#dependency-injection)
+
 [Startup validation and Step references](#startup-validation-and-step-references)
 
 
@@ -132,7 +134,18 @@ To print the diagram of any Flow, paste the following `main` into its class and 
   }
 ```
 
-`Flower.buildMermaidGraph(Class)` (or `buildMermaidGraph(Class, MermaidOptions)`) uses a temporary Flower, and registers the Flow with `registerFlowWithDependencies`. That method is also available on its own: Flower can only initialize a Flow when everything it uses is registered, so it registers, recursively, the Flows, EventProfiles and Global Function containers referenced from the Flow's annotations (`@EventProfiles`, `@StepCall`, `@TransitCall`, `@EventCall`, `@FlowType(extendz)`, ...) and function parameter types (`FlowFactoryPrm<ChildFlow>`, `FlowRepoPrm<OtherFlow>`, ...). Types already registered are skipped, so it can be combined with the other `register` methods. Not discovered: default EventProfiles (registered with `registerEventProfile(type, true)`), and child Flows only known at runtime (a dynamic `@FlowFactory` with a type variable, e.g. `FlowFactoryPrm<FLOW>`); neither is needed to draw the diagram.
+`Flower.buildMermaidGraph(Class)` (or `buildMermaidGraph(Class, MermaidOptions)`) uses a temporary Flower, 
+and registers the Flow with `registerFlowWithDependencies`. That method is also available on its own: 
+Flower can only initialize a Flow when everything it uses is registered, so it registers, recursively, 
+the Flows, EventProfiles and Global Function containers referenced from the Flow's annotations 
+(`@EventProfiles`, `@StepCall`, `@TransitCall`, `@EventCall`, `@FlowType(extendz)`, ...) and function parameter 
+types (`FlowFactoryPrm<ChildFlow>`, `FlowRepoPrm<OtherFlow>`, ...). Types already registered are skipped, so 
+it can be combined with the other `register` methods. Not discovered: default EventProfiles (registered with 
+`registerEventProfile(type, true)`), DI profiles (instances registered with 
+`registerDependencyInjectionProfile(...)`), and child Flows only known at runtime (a dynamic `@FlowFactory` 
+with a type variable, e.g. `FlowFactoryPrm<FLOW>`). None of them is needed to draw the diagram: 
+`buildMermaidGraph`'s temporary engine never runs Flows, so it skips binding `@State(init = Init.INJECTED)` 
+fields to DI profiles (whereas on a real engine, register DI profiles before `registerFlowWithDependencies`).
 
 
 ## Flows and Steps
@@ -313,7 +326,13 @@ The corresponding function parameter must be of type `com.flower.conf.ResumedPrm
   }
   ```
 
-  The holder is initialized on creation, so it passes the [null-safety check](#state-field-initialization-null-safety-check) for every Step, and no `@Out` / `@InOut` is needed to restore it. Avoid separate runtime fields that an earlier Step initializes: the null-safety check assumes that Step ran, which isn't true for a Flow resumed past it.
+The holder is initialized on creation, so it passes the 
+[null-safety check](#state-field-initialization-null-safety-check) for every Step, and no `@Out` / `@InOut` 
+is needed to restore it. Avoid separate runtime fields that an earlier Step initializes: the null-safety 
+check assumes that Step ran, which isn't true for a Flow resumed past it. Use `@Resumed` for per-Flow 
+transient state (subscriptions, open sessions, caches); shared, engine-wide dependencies (API clients, 
+repositories, clocks) belong in [Dependency Injection](#dependency-injection), which fills 
+`@State(init = Init.INJECTED)` fields automatically on resume without a restorer.
 
 The following parameters can be used only in `@StepFunction` and `@SimpleStepFunction`.
 
@@ -461,7 +480,17 @@ Event Profiles allow to run additional logic - logging, metrics, persistence, et
 An Event Profile is a class annotated with `@EventProfileContainer`, registered with `flower.registerEventProfile(...)` and bound to a Flow with `@EventProfiles({...})`. Its static methods annotated with `@EventFunction(types = {...})` are called on the following `EventType`s: `BEFORE_FLOW`, `BEFORE_STEP`, `BEFORE_STEP_ITERATION`, `BEFORE_EXEC`, `AFTER_EXEC`, `BEFORE_TRANSIT`, `AFTER_TRANSIT`, `AFTER_STEP_ITERATION`, `AFTER_STEP`, `AFTER_FLOW`, `FLOW_EXCEPTION`.
 See [docs/events.md](docs/events.md) for diagrams of when each Event fires relative to engine actions.
 
-An Event Profile's state (one instance per Flow) is created with its no-arg constructor (it may be private), or with a state factory: `registerEventProfile(type, () -> new MyProfile(store))`. Event Functions are static, so the factory is how a profile gets per-engine dependencies (a store, a client): a `@State final` field set by the factory and read with `@In`. The factory must return an instance of exactly that class, be thread-safe, and stay cheap: no I/O, no per-Flow resources to close. States given to `FlowResumer` are used as they are; `newEventProfileState(type)` creates one the way the engine does. Register a profile with a factory before `registerFlowWithDependencies` discovers it: the other way round fails with a duplicate registration.
+An Event Profile's state (one instance per Flow) is created with its no-arg constructor (it may be private), 
+or with a state factory: `registerEventProfile(type, () -> new MyProfile(store))`. Event Functions are static, 
+so per-engine dependencies reach them through the profile's state: either via 
+[Dependency Injection](#dependency-injection) (`@Inject` + `@State(init = Init.INJECTED)`, which works with 
+`registerFlowWithDependencies` and re-injects supplied states on `FlowResumer.resume(...)`), or via a state 
+factory setting a `@State final` field (useful when an extension wires private dependencies without exposing 
+a DI profile, or when state construction needs arguments). A factory must return an instance of exactly that 
+class, be thread-safe, and stay cheap: no I/O, no per-Flow resources to close. States given to `FlowResumer` 
+bypass the factory; `newEventProfileState(type)` creates one the way the engine does (without running DI). 
+Register a profile with a factory before `registerFlowWithDependencies` discovers it: the other way round fails 
+with a duplicate registration.
 
      1 |  @EventProfileContainer(name = "Metrics")
      2 |  public class MetricsProfile {
@@ -571,7 +600,12 @@ The handler is called on a Flower scheduler thread, so it should be fast and non
 
 ## Dependency Injection
 
-Shared, engine-wide objects (API clients, repositories, clocks, ...) reach Flows and EventProfiles through Dependency Injection, without Flow constructors or persistence. A DI profile is a type annotated with `@DependencyInjectionProfile` (often an interface), whose `@DependencyInjectionState` getters provide dependencies by name. One instance is registered per engine, so production code registers a real implementation and tests a mock:
+Shared, engine-wide objects (API clients, repositories, clocks, ...) reach Flows and EventProfiles through 
+Dependency Injection, without Flow constructors or persistence. A DI profile is a type annotated with 
+`@DependencyInjectionProfile` (often an interface), whose `@DependencyInjectionState` getters provide 
+dependencies by State name. One instance per profile type is registered per engine, so production code 
+registers a real implementation and tests a mock. For a complete, runnable example with imports, see the 
+[DI quick start](docs/dependency-injection.md#quick-start).
 
      1 |  @DependencyInjectionProfile
      2 |  public interface KucoinDeps {
@@ -587,8 +621,61 @@ Shared, engine-wide objects (API clients, repositories, clocks, ...) reach Flows
     12 |
     13 |  flower.registerDependencyInjectionProfile(KucoinDeps.class, new RealKucoinDeps());
     14 |  flower.registerFlowWithDependencies(SellDownFlow.class);
+    15 |  flower.initialize();
 
-Injected fields are read like any State field (`@In`, `@InFromFlow`), but are read-only. Register DI profiles before the Flows and EventProfiles that use them: wiring errors (no provider, several providers, wrong type) fail the registration call. Default DI profiles (`registerDependencyInjectionProfile(type, instance, true)`) and `@DisableDefaultDependencyInjection` work like default EventProfiles; an EventProfile gets its own `@Inject`, not its Flow's. A field already set when the Flow is created fails it by default, see `setPresetInjectedFields`. Injected fields are never persisted, and are injected again on resume. Getters must return dependencies managed outside the Flow, never acquire per-Flow resources that need cleanup: injection isn't transactional, and a Flow failing while it's created fires no Events. See [docs/dependency-injection.md](docs/dependency-injection.md).
+Register DI profiles before the Flows and EventProfiles that use them: wiring errors (no provider, several 
+providers, wrong type) fail the registration call. Getters are called later, when `runFlow` or a non-terminal 
+`resume` creates the execution instance, not by Java constructors or registration. Default DI profiles 
+(`registerDependencyInjectionProfile(type, instance, true)`) and `@DisableDefaultDependencyInjection` work like 
+default EventProfiles, see [Default DI profiles](#default-di-profiles); an EventProfile gets its own `@Inject`, 
+not its Flow's.
+
+Injected fields are read like any State field (`@In`, `@InFromFlow`), but can't be written with `@Out`, `@InOut` 
+or `returnTo`. A field already set when the Flow is created fails it by default, see `setPresetInjectedFields`. 
+Injected fields can't be persisted; they are filled again when execution resumes, except after the terminal 
+`AFTER_FLOW` / `FLOW_EXCEPTION` boundaries.
+
+Getters must be cheap, non-blocking and thread-safe, returning dependencies managed outside the Flow, never 
+acquiring per-Flow resources that need cleanup: injection isn't transactional, and a Flow failing while it's 
+created fires no Events. See the [DI guide](docs/dependency-injection.md) for aliases, inheritance, 
+EventProfiles, test overrides, failures and persistence. When migrating, replace `@State(initialized = true)` 
+with `@State(init = Init.INITIALIZED)`; a plain `@State` is unchanged.
+
+### Default DI profiles
+
+A DI profile registered as default is attached to every Flow and EventProfile of the engine, without being 
+listed in their `@Inject`, e.g. for a clock, a metrics registry or an application-wide client:
+
+```java
+flower.registerDependencyInjectionProfile(ClockDeps.class, () -> clock, true);  // default
+```
+
+A Flow or EventProfile opts out of defaults with `@DisableDefaultDependencyInjection`:
+
+```java
+@FlowType(firstStep = "start")
+@DisableDefaultDependencyInjection({ClockDeps.class})    // the other defaults still apply
+class FixedClockFlow { ... }
+
+@FlowType(firstStep = "start")
+@Inject({KucoinDeps.class})
+@DisableDefaultDependencyInjection(all = true)           // no defaults, even later ones; its own @Inject still applies
+class IsolatedFlow { ... }
+```
+
+A type's DI profiles are: the defaults, minus those disabled with `@DisableDefaultDependencyInjection` (`value`, 
+or `all = true`), plus its `@Inject`. The rules match default EventProfiles: defaults are per engine, disabling 
+a profile that isn't a default has no effect, the annotations aren't inherited (a child Flow gets the defaults, 
+which can provide the fields it inherits), and abstract Flows get no DI profiles, not even defaults. Each type 
+is configured separately: disabling a default on a Flow doesn't disable it for its EventProfiles. Unlike 
+EventProfiles, wiring is checked when types are registered, not in `initialize()`.
+
+A default counts like any attached profile: if it and another attached profile provide the same injected name, 
+registration fails, whatever their order; disable the default on that type. Listing a default in `@Inject` is 
+allowed and attaches it once. Registering a default after Flows or EventProfiles re-checks all of them, and is 
+rolled back if it would break one. Defaults must be registered before `initialize()`; 
+`registerFlowWithDependencies` doesn't discover them. See 
+[Default DI profiles](docs/dependency-injection.md#default-di-profiles) in the DI guide.
 
 ## Resuming a Flow from an Event boundary
 
@@ -618,7 +705,12 @@ All `EventType`s are supported. Besides the state, each needs exactly the data t
 
 To tolerate states of EventProfiles that aren't attached (e.g. saved before an `@EventProfiles` change), call `flower.setUnattachedEventProfileStates(UnattachedEventProfileStates.WARN)`: `resume` then drops them, logging a warning on `UnattachedEventProfileStates.LOGGER` (java.util.logging, `com.flower.resume`), and resumes the Flow. The default, `FAIL`, throws as above. Either way, `FlowResume.eventProfileState(...)` rejects objects whose class isn't annotated with `@EventProfileContainer`, including subclasses of EventProfiles.
 
-A resumed Flow has its `@Resumed` flag set (see [Flower engine parameters](#flower-engine-parameters)), so its Step and Transit Functions can tell that runtime state has to be restored, and restore it once with `restore(...)`.
+A resumed Flow has its `@Resumed` flag set (see [Flower engine parameters](#flower-engine-parameters)), so its 
+Step and Transit Functions can tell that runtime state has to be restored, and restore it once with 
+`restore(...)`. Non-terminal resumes also run [Dependency Injection](#dependency-injection) on the supplied 
+Flow state and EventProfile states (fresh or supplied), so leave `@State(init = Init.INJECTED)` fields `null` 
+on hand-crafted or restored states under the default `PresetInjectedFields.FAIL` policy; resumes after 
+`AFTER_FLOW` or `FLOW_EXCEPTION` skip execution and injection.
 
 ### Uses
 
@@ -643,6 +735,10 @@ However, it's not a compile-time check: e.g. renaming a Step method in an IDE do
      4 |    flower.registerFlow(HelloWorldFlow.class);
      5 |    flower.initialize();
      6 |  }
+
+If any registered Flow or EventProfile uses [Dependency Injection](#dependency-injection), register 
+DI profile instances (lightweight stubs suffice) before registering the types: registration and `initialize()` 
+validate DI wiring without calling getters.
 
 Possible future improvements (not implemented):
 - an annotation processor that performs the same validation at compile time;
