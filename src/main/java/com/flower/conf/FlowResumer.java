@@ -11,8 +11,9 @@ package com.flower.conf;
 public interface FlowResumer<T> {
   /**
    * Runs the Flow right after {@link FlowResume#afterEvent()}: that Event's Event Functions don't run,
-   * everything that follows it runs as in a normal run. The Flow's {@link ResumedPrm resumed flag} is set
-   * (see {@link com.flower.anno.params.common.Resumed}), and non-terminal resumes inject {@code
+   * everything that follows it runs as in a normal run. As in a normal run, the execution starts with no runtime
+   * state set up ({@link RuntimeStateSetupPrm}), whose {@link RuntimeStateSetupPrm#wasResumed()} is true, and
+   * non-terminal resumes inject {@code
    * @State(init = Init.INJECTED)} fields on the Flow state and EventProfile states (see {@link
    * FlowerEngine#setPresetInjectedFields}; resumes after {@code AFTER_FLOW} or {@code FLOW_EXCEPTION}
    * don't run or inject).

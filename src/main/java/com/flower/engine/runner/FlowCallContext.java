@@ -100,7 +100,7 @@ public class FlowCallContext implements EventRunner {
    * Creates a Flow instance at {@code currentStep}, with the given EventProfile states; EventProfiles not in
    * {@code givenEventProfileStates} get fresh instances.
    *
-   * @param resumed whether the Flow is started with FlowResumer, sets its @Resumed flag
+   * @param resumed whether the Flow is started with FlowResumer, see RuntimeStateSetupPrm.wasResumed()
    */
   <T> FlowImpl<T> createFlow(
       FlowId id,
@@ -289,7 +289,7 @@ public class FlowCallContext implements EventRunner {
                         flow,
                         flow,
                         flow.getEventBus(),
-                        flow.getResumed(),
+                        flow.getRuntimeStateSetup(),
                         functionExecutor),
                 scheduler);
       }

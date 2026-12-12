@@ -6,7 +6,7 @@ import com.flower.anno.params.common.Exec;
 import com.flower.anno.params.common.In;
 import com.flower.anno.params.common.InOut;
 import com.flower.anno.params.common.Out;
-import com.flower.anno.params.common.Resumed;
+import com.flower.anno.params.common.RuntimeStateSetup;
 import com.flower.anno.params.events.EventInfo;
 import com.flower.anno.params.events.EventProfileStates;
 import com.flower.anno.params.events.FlowException;
@@ -27,7 +27,7 @@ import com.flower.conf.FlowRepoPrm;
 import com.flower.conf.InOutPrm;
 import com.flower.conf.NullableInOutPrm;
 import com.flower.conf.OutPrm;
-import com.flower.conf.ResumedPrm;
+import com.flower.conf.RuntimeStateSetupPrm;
 import com.flower.conf.ReturnValueOrException;
 import com.flower.conf.StepInfoPrm;
 import com.flower.conf.Transition;
@@ -253,17 +253,17 @@ final class ParameterAnnotationSpec<A extends Annotation> {
               .javaType(FlowEventBus.class)
               .build(),
           spec(
-                  Resumed.class,
-                  FunctionParameterType.RESUMED,
-                  Resumed::name,
-                  (r, a) -> r.resumedAnnotation = a)
+                  RuntimeStateSetup.class,
+                  FunctionParameterType.RUNTIME_STATE_SETUP,
+                  RuntimeStateSetup::name,
+                  (r, a) -> r.runtimeStateSetupAnnotation = a)
               .onlyIn(
                   "StepFunction, TransitFunction or StepAndTransitFunction",
                   FunctionType.STEP,
                   FunctionType.TRANSIT,
                   FunctionType.STEP_AND_TRANSIT,
                   FunctionType.GLOBAL)
-              .javaType(ResumedPrm.class)
+              .javaType(RuntimeStateSetupPrm.class)
               .build(),
           spec(
                   StepRef.class,

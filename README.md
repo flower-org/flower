@@ -306,33 +306,44 @@ The corresponding function parameter must be of type `java.util.concurrent.Execu
 Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
 The corresponding function parameter must be of type `com.flower.eventbus.FlowEventBus`.
 
-- **@Resumed**: Injects the resumed flag (`ResumedPrm`) of the current Flow instance. It is set when the Flow is started with `FlowResumer.resume(...)` (see [Resuming a Flow from an Event boundary](#resuming-a-flow-from-an-event-boundary)), before any of its functions run, and never set for a normal run. Persisted state is restored on resume, runtime state (connections, caches, subscriptions, non-`@Persist` fields) isn't: `isResumed()` tells a function to rebuild it, `reset()` clears the flag once that's done. Prefer `restore(restorer)`: the restorer starts restoring and returns a `CompletableFuture` that completes once runtime state is restored. `restore` runs it only if the flag is set, never blocks, and returns a future to compose with: it clears the flag only once the restorer's future succeeds (so a failure is retried by the next call), and calls made while a restore is running don't start another one, but get a future that completes when the running one does, so they never see half-restored state. One flag per Flow instance, shared by all its Step and Transit Functions. `ResumedPrm.of(boolean)` creates a standalone flag, e.g. to unit-test a Step Function.
+- **@RuntimeStateSetup**: Injects the runtime state setup (`RuntimeStateSetupPrm`) of the current Flow execution. Runtime state (connections, caches, subscriptions, non-`@Persist` fields) isn't saved, so every execution has to establish it, whether the Flow was started with `runFlow` or resumed with `FlowResumer.resume(...)` (see [Resuming a Flow from an Event boundary](#resuming-a-flow-from-an-event-boundary)): every execution starts with nothing set up, and functions set up what they need the same way in both cases. `ensure(setup)` starts `setup`, which returns a `CompletableFuture` that completes once the state is set up. It runs only if not done yet, never blocks, and returns a future to compose with: it's marked done only once the setup's future succeeds (so a failure is retried by the next call), and calls made while a setup is running don't start another one, but get a future that completes when the running one does, so they never see half-set-up state. Synchronous setup goes through `ensure` too, returning a completed future. `isDone()` tells whether it's done (e.g. for diagnostics; decide with `ensure`, which checks and sets up atomically), and `wasResumed()` tells whether this execution is a resume, e.g. for logical recovery. One instance per Flow execution, shared by all its Step and Transit Functions. `RuntimeStateSetupPrm.of(resumed)` creates a standalone one, e.g. to unit-test a Step Function.
 Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
-The corresponding function parameter must be of type `com.flower.conf.ResumedPrm`.
+The corresponding function parameter must be of type `com.flower.conf.RuntimeStateSetupPrm`.
 
-  A Flow can be resumed at any Step, so every Step that needs runtime state must be able to restore it. Keep runtime state in one holder object, created with the Flow state and passed as `@In`, and restore it through one helper that those Steps call:
+  A Flow can start, or be resumed, at any Step, so every Step that needs runtime state must be able to set it up. Keep runtime state in one holder object, created with the Flow state and passed as `@In`, and set it up through one helper that those Steps call:
 
   ```java
   @State final Runtime runtime = new Runtime(); // never null, even on resume; its contents are runtime-only
 
   @StepFunction(transit = "afterPlaceOrder")
-  static CompletableFuture<Void> placeOrder(@In Runtime runtime, @Resumed ResumedPrm resumed /* , ... */) {
-    return ensureRuntime(runtime, resumed).thenCompose(ignored -> runtime.client.placeOrder(/* ... */));
+  static CompletableFuture<Void> placeOrder(@In Runtime runtime, @RuntimeStateSetup RuntimeStateSetupPrm setup /* , ... */) {
+    return ensureClient(runtime, setup).thenCompose(ignored -> runtime.client.placeOrder(/* ... */));
   }
 
-  static CompletableFuture<Boolean> ensureRuntime(Runtime runtime, ResumedPrm resumed) {
+  static CompletableFuture<Boolean> ensureClient(Runtime runtime, RuntimeStateSetupPrm setup) {
     // connect() returns a CompletableFuture: Step functions mustn't block
-    return resumed.restore(() -> Client.connect().thenAccept(client -> runtime.client = client));
+    return setup.ensure(() -> Client.connect().thenAccept(client -> runtime.client = client));
+  }
+  ```
+
+  Once one setup succeeds, no other runs, so every `ensure` call must set up the same, complete runtime state. For independent parts of runtime state, use keys: `ensure(key, setup)` and `isDone(key)` track each key separately, so each Step sets up only what it needs, and a failing part doesn't block the others. Keys are compared with `equals`; use enum constants. The keyless methods use a default key, which is just one more key. A setup that depends on another key composes with it; such dependencies must be acyclic (if A's setup waits for B's and B's for A's, both wait forever):
+
+  ```java
+  enum RuntimeKey { CONNECTION, SUBSCRIPTION }
+
+  static CompletableFuture<Boolean> ensureSubscription(Runtime runtime, RuntimeStateSetupPrm setup) {
+    return setup.ensure(RuntimeKey.CONNECTION, () -> connect(runtime))
+        .thenCompose(ran -> setup.ensure(RuntimeKey.SUBSCRIPTION, () -> subscribe(runtime)));
   }
   ```
 
 The holder is initialized on creation, so it passes the 
 [null-safety check](#state-field-initialization-null-safety-check) for every Step, and no `@Out` / `@InOut` 
-is needed to restore it. Avoid separate runtime fields that an earlier Step initializes: the null-safety 
-check assumes that Step ran, which isn't true for a Flow resumed past it. Use `@Resumed` for per-Flow 
-transient state (subscriptions, open sessions, caches); shared, engine-wide dependencies (API clients, 
-repositories, clocks) belong in [Dependency Injection](#dependency-injection), which fills 
-`@State(init = Init.INJECTED)` fields automatically on resume without a restorer.
+is needed to set it up. Avoid separate runtime fields that an earlier Step initializes: the null-safety 
+check assumes that Step ran, which isn't true for a Flow resumed past it. Use `@RuntimeStateSetup` for 
+per-Flow transient state (subscriptions, open sessions, caches); shared, engine-wide dependencies (API 
+clients, repositories, clocks) belong in [Dependency Injection](#dependency-injection), which fills 
+`@State(init = Init.INJECTED)` fields automatically, on every start and resume, without a setup function.
 
 The following parameters can be used only in `@StepFunction` and `@SimpleStepFunction`.
 
@@ -705,9 +716,9 @@ All `EventType`s are supported. Besides the state, each needs exactly the data t
 
 To tolerate states of EventProfiles that aren't attached (e.g. saved before an `@EventProfiles` change), call `flower.setUnattachedEventProfileStates(UnattachedEventProfileStates.WARN)`: `resume` then drops them, logging a warning on `UnattachedEventProfileStates.LOGGER` (java.util.logging, `com.flower.resume`), and resumes the Flow. The default, `FAIL`, throws as above. Either way, `FlowResume.eventProfileState(...)` rejects objects whose class isn't annotated with `@EventProfileContainer`, including subclasses of EventProfiles.
 
-A resumed Flow has its `@Resumed` flag set (see [Flower engine parameters](#flower-engine-parameters)), so its 
-Step and Transit Functions can tell that runtime state has to be restored, and restore it once with 
-`restore(...)`. Non-terminal resumes also run [Dependency Injection](#dependency-injection) on the supplied 
+A resumed execution, like a fresh one, starts with no runtime state set up, so its Step and Transit Functions 
+set it up with `@RuntimeStateSetup` (see [Flower engine parameters](#flower-engine-parameters)) the same way as 
+in a normal run; `wasResumed()` is true. Non-terminal resumes also run [Dependency Injection](#dependency-injection) on the supplied 
 Flow state and EventProfile states (fresh or supplied), so leave `@State(init = Init.INJECTED)` fields `null` 
 on hand-crafted or restored states under the default `PresetInjectedFields.FAIL` policy; resumes after 
 `AFTER_FLOW` or `FLOW_EXCEPTION` skip execution and injection.

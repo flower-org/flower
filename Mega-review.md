@@ -1204,7 +1204,7 @@ Either reject excessively large values consistently at API boundaries or saturat
 
 ---
 
-## 4.2. The `@Resumed` flag
+## 4.2. The `@Resumed` flag (now `@RuntimeStateSetup`)
 
 The addition of:
 
@@ -1256,6 +1256,38 @@ I would reinforce the rule:
 > Every call to `restore()` for the same Flow must be capable of restoring the complete runtime state represented by that flag.
 
 I would not add multiple named restoration flags yet. The current model is simpler and sufficient for many applications.
+
+### Update: replaced by `@RuntimeStateSetup`
+
+This finding was resolved by redesigning the flag rather than only documenting the rule:
+
+- **A fresh start needs the same setup as a resume.** The flag was only set by `FlowResumer.resume`, so a Flow
+  started with `runFlow` needed a second path to establish runtime state. The README's own example didn't have
+  one: on a fresh start, `restore` returned without running, and the runtime holder's client stayed null. Now
+  every execution, fresh or resumed (except terminal resumes after `AFTER_FLOW` / `FLOW_EXCEPTION`, which don't
+  execute), starts with nothing set up, and the same code establishes runtime state in both cases.
+- **Renamed** to match: `@Resumed ResumedPrm` is now `@RuntimeStateSetup RuntimeStateSetupPrm`, with
+  `ensure(setup)` (was `restore`) and `isDone()` (was the inverse of `isResumed()`). `reset()` was removed
+  rather than renamed: synchronous setup goes through `ensure` too, and check-then-mark wasn't atomic; marking
+  a key done while its setup was still running could also expose half-set-up state, and block retries if the
+  setup then failed. Whether the execution is a resume stays available as a read-only `wasResumed()`, for logical
+  recovery (see 6.2).
+- **Keyed setup domains,** contrary to the recommendation above: `ensure(key, setup)` and `isDone(key)` track
+  each key separately, so the connection / subscription example becomes:
+
+  ```java
+  setup.ensure(CONNECTION, connection::connect);
+  setup.ensure(SUBSCRIPTION, subscription::subscribe);
+  ```
+
+  Each key is set up once per execution, deduplicated and retried on its own; dependent keys compose with
+  `thenCompose`. The keyless methods use a default key, which is just one more key, so a Flow with one runtime
+  holder stays as simple as before. The cost is small (a lazily allocated map per execution), and it removes the
+  pitfall instead of documenting it.
+- **The rule above now applies per key:** every `ensure` call with the same key must set up the complete runtime
+  state that key stands for. It's stated in the `RuntimeStateSetupPrm` Javadoc and the README. Keys also allow
+  dependency cycles (A's setup ensures B, B's ensures A), which would wait forever; they aren't detected, and
+  setup dependencies are documented as required to be acyclic.
 
 ---
 
@@ -1691,6 +1723,14 @@ resumed.restore(
     () -> runtime.restoreSubscriptions(bus));
 ```
 
+*Update:* with `@RuntimeStateSetup` (see 4.2), this runs in every execution, not only after a resume, which is
+what a new bus needs either way:
+
+```java
+setup.ensure(SUBSCRIPTIONS,
+    () -> runtime.restoreSubscriptions(bus));
+```
+
 However, there are three distinct concerns:
 
 ```text
@@ -1884,7 +1924,7 @@ These would be my highest-priority additions.
 | Custom FlowId starts a child Flow | Supported or rejected at the API boundary |
 | Polymorphic child Flow execution | Parent identity preserved |
 | Resume after every event with DI | Expected dependencies available |
-| Resume after every event with runtime restoration | Restoration happens before dependent work |
+| Resume after every event with runtime restoration | Restoration happens before dependent work (now `@RuntimeStateSetup`: covered for fresh starts and resumes by `RuntimeStateSetupTest`) |
 
 A particularly useful deterministic test for RES-01 would use a blocking DI getter:
 

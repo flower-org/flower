@@ -18,7 +18,7 @@ public enum FunctionParameterType {
   OUT,
   IN_OUT,
   EXEC,
-  RESUMED,
+  RUNTIME_STATE_SETUP,
 
   IN_FROM_FLOW,
 

@@ -171,8 +171,8 @@ public class FunctionCallUtil {
       case EVENT_BUS:
         // Created for every Flow whose type has an @EventBus parameter, see FlowCallContext
         return Preconditions.checkNotNull(callState.eventBus);
-      case RESUMED:
-        return Preconditions.checkNotNull(callState.resumed);
+      case RUNTIME_STATE_SETUP:
+        return Preconditions.checkNotNull(callState.runtimeStateSetup);
       case CHILD_FLOW_FACTORY_REF:
         return ((FactoryOfFlowTypeFactories)
                 Preconditions.checkNotNull(callParameter.getSpecialObject()))
