@@ -18,11 +18,13 @@ import com.google.common.collect.ImmutableList;
 import java.lang.annotation.Annotation;
 import java.lang.annotation.AnnotationFormatError;
 import java.lang.reflect.Field;
+import java.lang.reflect.GenericArrayType;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
+import java.lang.reflect.WildcardType;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -61,6 +63,12 @@ public class FlowTypeRecord extends ContainerRecord {
   public Set<Class<?>> eventProfiles;
   public Set<Class<?>> disabledDefaultEventProfiles;
   public boolean disableAllDefaultEventProfiles;
+
+  /**
+   * INJECTED State fields (also inherited ones) bound to DI getters, by {@code @State} name; resolved at
+   * registration, and again when a DI profile is registered. Empty for an abstract Flow.
+   */
+  public Map<String, InjectionBinding> injectionBindings = Map.of();
 
   public FlowGenericParametersRecord genericParameters;
   final Map<Class<?>, String> eventProfileContainerNameByClass;
@@ -392,7 +400,8 @@ public class FlowTypeRecord extends ContainerRecord {
       Type[] functionGenericTypeBounds,
       Type[] flowGenericTypeBounds,
       FlowGenericParametersRecord genericParameters,
-      Method method) {
+      Method method,
+      Set<TypeVariable<?>> inProgress) {
     if (functionGenericTypeBounds == flowGenericTypeBounds) return true;
     if (functionGenericTypeBounds == null || flowGenericTypeBounds == null) return false;
 
@@ -409,7 +418,7 @@ public class FlowTypeRecord extends ContainerRecord {
             if (!((TypeVariable<?>) t1).getName().equals(((TypeVariable<?>) t2).getName()))
               return false;
 
-            validateFunctionParameter((TypeVariable) t1, genericParameters, method);
+            validateFunctionParameter((TypeVariable) t1, genericParameters, method, inProgress);
           } else {
             return false;
           }
@@ -424,8 +433,40 @@ public class FlowTypeRecord extends ContainerRecord {
             return false;
           }
 
-          return areTypeBoundsAMatch(
-              p1.getActualTypeArguments(), p2.getActualTypeArguments(), genericParameters, method);
+          if (!areTypeBoundsAMatch(
+              p1.getActualTypeArguments(), p2.getActualTypeArguments(), genericParameters, method, inProgress)) {
+            return false;
+          }
+          // Owners' type arguments too, e.g. Outer<A> of Outer<A>.Inner<B>
+          Type o1 = p1.getOwnerType();
+          Type o2 = p2.getOwnerType();
+          if ((o1 == null) != (o2 == null)) return false;
+          if (o1 != null
+              && !areTypeBoundsAMatch(
+                  new Type[] {o1}, new Type[] {o2}, genericParameters, method, inProgress)) {
+            return false;
+          }
+        } else if (t1 instanceof WildcardType) {
+          // e.g. "? extends C" in Supplier<? extends C>, with the Function's C and the Flow's
+          if (!(t2 instanceof WildcardType)) return false;
+          WildcardType w1 = (WildcardType) t1;
+          WildcardType w2 = (WildcardType) t2;
+          if (!areTypeBoundsAMatch(w1.getUpperBounds(), w2.getUpperBounds(), genericParameters, method, inProgress)
+              || !areTypeBoundsAMatch(
+                  w1.getLowerBounds(), w2.getLowerBounds(), genericParameters, method, inProgress)) {
+            return false;
+          }
+        } else if (t1 instanceof GenericArrayType) {
+          // e.g. C[]
+          if (!(t2 instanceof GenericArrayType)) return false;
+          if (!areTypeBoundsAMatch(
+              new Type[] {((GenericArrayType) t1).getGenericComponentType()},
+              new Type[] {((GenericArrayType) t2).getGenericComponentType()},
+              genericParameters,
+              method,
+              inProgress)) {
+            return false;
+          }
         } else {
           return false;
         }
@@ -439,6 +480,19 @@ public class FlowTypeRecord extends ContainerRecord {
       TypeVariable functionGenericType,
       FlowGenericParametersRecord genericParameters,
       Method method) {
+    validateFunctionParameter(functionGenericType, genericParameters, method, new HashSet<>());
+  }
+
+  /**
+   * @param inProgress the function's type variables being validated: a recursive bound (e.g. {@code C extends
+   *     Comparable<C>}) reaches its own type variable again, which then needs no further validation
+   */
+  static void validateFunctionParameter(
+      TypeVariable functionGenericType,
+      FlowGenericParametersRecord genericParameters,
+      Method method,
+      Set<TypeVariable<?>> inProgress) {
+    if (!inProgress.add(functionGenericType)) return;
     String functionGenericName = functionGenericType.getName();
     Type flowGenericType =
         genericParameters.getCorrespondingType(method.getDeclaringClass(), functionGenericName);
@@ -454,7 +508,7 @@ public class FlowTypeRecord extends ContainerRecord {
     Type[] flowGenericTypeBounds = ((TypeVariable) flowGenericType).getBounds();
 
     if (!areTypeBoundsAMatch(
-        functionGenericTypeBounds, flowGenericTypeBounds, genericParameters, method)) {
+        functionGenericTypeBounds, flowGenericTypeBounds, genericParameters, method, inProgress)) {
       throw new IllegalStateException(
           String.format(
               "Flower Function generic bounds must equal to corresponding Flow generic bounds: type [%s] method [%s] generic name [%s]",
@@ -571,18 +625,8 @@ public class FlowTypeRecord extends ContainerRecord {
         }*/
 
         if (stateFieldName.trim().equals("")) stateFieldName = field.getName();
-        if (annotation.initialized() && nullable != null) {
-          throw new IllegalStateException(
-              "State field can't be both @Nullable and @State(initialized = true). Field: ["
-                  + stateFieldName
-                  + "] "
-                  + entity
-                  + ": ["
-                  + entityName
-                  + "] class ["
-                  + flowType
-                  + "]");
-        }
+        DependencyInjectionResolver.validateInitDeclaration(
+            field, annotation, stateFieldName, String.format("%s [%s]", entity, entityName));
         StateFieldRecord record =
             new StateFieldRecord(flowType, field, annotation, stateFieldName, isFinal, nullable != null);
 

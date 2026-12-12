@@ -11,6 +11,7 @@ import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventProfiles;
 import com.flower.anno.event.EventType;
 import com.flower.anno.flow.FlowType;
+import com.flower.anno.flow.Init;
 import com.flower.anno.flow.State;
 import com.flower.anno.functions.SimpleStepFunction;
 import com.flower.anno.functions.StepFunction;
@@ -782,7 +783,7 @@ class ResumeRecorder {
 /** Counts Step iterations in its own state. */
 @EventProfileContainer(name = "ResumeCounter")
 class ResumeCounter {
-  @State(initialized = true) Integer iterationsSeen = 0;
+  @State(init = Init.INITIALIZED) Integer iterationsSeen = 0;
 
   public ResumeCounter() {}
 

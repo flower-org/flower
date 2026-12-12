@@ -2,6 +2,7 @@ package com.flower.engine.runner;
 
 import com.flower.anno.event.EventType;
 import com.flower.conf.FlowId;
+import com.flower.conf.PresetInjectedFields;
 import com.flower.conf.StepInfoPrm;
 import com.flower.conf.Transition;
 import com.flower.engine.FlowImpl;
@@ -16,6 +17,7 @@ import com.flower.engine.runner.event.EventRunner;
 import com.flower.engine.runner.step.InternalTransition;
 import com.flower.engine.runner.step.StepCallContext;
 import com.flower.engine.runner.step.StepStart;
+import com.flower.engine.runner.state.Injector;
 import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.eventbus.FlowEventBus;
 import com.google.common.base.Preconditions;
@@ -48,6 +50,10 @@ public class FlowCallContext implements EventRunner {
   /** Whether any function of this Flow type takes an @EventBus parameter. */
   final boolean usesEventBus;
   final StateAccessConfig flowStateAccessConfig;
+  /** Fills the Flow state's INJECTED fields. */
+  final Injector flowInjector;
+  /** The engine's current PresetInjectedFields policy. */
+  final Supplier<PresetInjectedFields> presetInjectedFields;
   final EventExceptionReporter eventExceptionReporter;
   /** Executor for stages that call user functions, see SchedulerAffineExecutor. */
   final Executor functionExecutor;
@@ -60,10 +66,14 @@ public class FlowCallContext implements EventRunner {
       String firstStepName,
       Map<Class<?>, EventProfileForFlowTypeCallContext> eventContexts,
       StateAccessConfig flowStateAccessConfig,
+      Injector flowInjector,
+      Supplier<PresetInjectedFields> presetInjectedFields,
       EventExceptionReporter eventExceptionReporter,
       Executor functionExecutor,
       ScheduledExecutorService scheduler) {
     this.flowName = flowName;
+    this.flowInjector = flowInjector;
+    this.presetInjectedFields = presetInjectedFields;
     this.acyclic = acyclic;
     this.functionExecutor = functionExecutor;
     this.eventExceptionReporter = eventExceptionReporter;
@@ -99,8 +109,10 @@ public class FlowCallContext implements EventRunner {
       String currentStep,
       boolean resumed)
       throws IllegalAccessException, InstantiationException, InvocationTargetException {
-    flowStateAccessConfig.verifyInitializedOnCreation(
-        flowState, String.format("Flow [%s]", flowName));
+    PresetInjectedFields presetPolicy = presetInjectedFields.get();
+    String flowDescription = String.format("Flow [%s]", flowName);
+    flowInjector.inject(flowState, presetPolicy, flowDescription);
+    flowStateAccessConfig.verifyInitializedOnCreation(flowState, flowDescription);
 
     Map<Class<?>, Object> eventProfileStates = new HashMap<>();
     for (EventProfileForFlowTypeCallContext eventContext : eventContexts.values()) {
@@ -108,16 +120,16 @@ public class FlowCallContext implements EventRunner {
       Class<?> eventProfileContainerType = eventContext.getEventProfileContainerType();
 
       Object givenState = givenEventProfileStates.get(eventProfileContainerType);
-      eventProfileStates.put(
-          eventProfileContainerType,
+      Object eventProfileState =
           givenState != null
               ? givenState
-              : newEventProfileState(eventProfileContainerType, eventContext.getStateFactory()));
+              : newEventProfileState(eventProfileContainerType, eventContext.getStateFactory());
+      eventProfileStates.put(eventProfileContainerType, eventProfileState);
+      String eventProfileDescription = String.format("EventProfile [%s]", eventProfileName);
+      eventContext.getInjector().inject(eventProfileState, presetPolicy, eventProfileDescription);
       eventContext
           .getEventProfileStateAccessConfig()
-          .verifyInitializedOnCreation(
-              Preconditions.checkNotNull(eventProfileStates.get(eventProfileContainerType)),
-              String.format("EventProfile [%s]", eventProfileName));
+          .verifyInitializedOnCreation(eventProfileState, eventProfileDescription);
     }
 
     return new FlowImpl<>(

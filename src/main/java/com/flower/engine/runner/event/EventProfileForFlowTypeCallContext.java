@@ -1,6 +1,7 @@
 package com.flower.engine.runner.event;
 
 import com.flower.anno.event.EventType;
+import com.flower.engine.runner.state.Injector;
 import com.flower.engine.runner.state.StateAccessConfig;
 
 import java.util.HashMap;
@@ -15,6 +16,8 @@ public class EventProfileForFlowTypeCallContext {
   // TODO: add concurrency info
   final Map<EventType, EventFunctions> eventFunctionsByType;
   final StateAccessConfig eventProfileStateAccessConfig;
+  /** Fills the EventProfile state's INJECTED fields. */
+  final Injector injector;
   /** Creates the EventProfile's state for each Flow; null - its no-arg constructor. */
   @Nullable final Supplier<?> stateFactory;
 
@@ -24,7 +27,9 @@ public class EventProfileForFlowTypeCallContext {
       @Nullable Supplier<?> stateFactory,
       Map<EventType, List<EventFunction>> eventFunctionsByType,
       StateAccessConfig eventProfileStateAccessConfig,
+      Injector injector,
       StateAccessConfig flowStateAccessConfig) {
+    this.injector = injector;
     this.eventProfileName = eventProfileName;
     this.eventProfileContainerType = eventProfileContainerType;
     this.stateFactory = stateFactory;
@@ -56,6 +61,10 @@ public class EventProfileForFlowTypeCallContext {
 
   public Class<?> getEventProfileContainerType() {
     return eventProfileContainerType;
+  }
+
+  public Injector getInjector() {
+    return injector;
   }
 
   public StateAccessConfig getEventProfileStateAccessConfig() {

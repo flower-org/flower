@@ -8,7 +8,7 @@ import javax.annotation.Nullable;
 
 public class StateAccessConfig {
   public final Map<String, StateField> stateFieldMap;
-  /** Fields declared @State(initialized = true), verified when an instance is created. */
+  /** Fields declared @State(init = INITIALIZED / INJECTED), verified when an instance is created. */
   final ImmutableList<StateField> fieldsToVerifyOnCreation;
 
   public StateAccessConfig(Map<String, StateField> stateFieldMap) {
@@ -20,8 +20,8 @@ public class StateAccessConfig {
   }
 
   /**
-   * Verifies that fields declared @State(initialized = true) are non-null in a newly created Flow or
-   * EventProfile instance.
+   * Verifies that fields declared @State(init = INITIALIZED / INJECTED) are non-null in a newly created Flow or
+   * EventProfile instance (INJECTED ones after injection).
    *
    * @param description e.g. "Flow [MyFlow]", for the error message
    */
@@ -30,8 +30,8 @@ public class StateAccessConfig {
       if (field.getFieldValue(state) == null) {
         throw new IllegalStateException(
             String.format(
-                "State field [%s] of %s is declared @State(initialized = true), but it's null. Initialize it (e.g. with a field initializer or in every constructor), or remove initialized = true.",
-                field.field.getName(), description));
+                "State field [%s] of %s is declared @State(init = %s), but it's null. Initialize it (e.g. with a field initializer or in every constructor), or remove init = %s.",
+                field.stateFieldName, description, field.init, field.init));
       }
     }
   }

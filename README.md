@@ -241,11 +241,12 @@ In `flower.initialize()` Flower checks, along every possible execution path of a
 A State Field is treated as initialized from the start, when the Flow Instance is created, if it's not `@Nullable` and:
 - it's `final` (e.g. `@State final String hello = "Hello";`), or
 - it has a primitive type (`int`, `long`, `boolean`, etc.), which can't be `null`, or
-- it's declared `@State(initialized = true)`.
+- it's declared `@State(init = Init.INITIALIZED)`, or
+- it's declared `@State(init = Init.INJECTED)`: filled by [Dependency Injection](#dependency-injection).
 
 Otherwise, a State Field becomes initialized once a function on the path sets it through a mandatory `@Out` / `@InOut` parameter, or through `returnTo`.
 
-`@State(initialized = true)` is needed for non-final fields with an initializer, e.g. `@State(initialized = true) Integer count = 0;`, because Java reflection can't see field initializers. It's a declaration that every Flow Instance has the field set when it's created (by an initializer or by every constructor). The declaration is verified when the Flow starts: if the field is `null`, the Flow fails right away with a clear error, rather than somewhere mid-flight. It can't be combined with `@Nullable`.
+`@State(init = Init.INITIALIZED)` is needed for non-final fields with an initializer, e.g. `@State(init = Init.INITIALIZED) Integer count = 0;`, because Java reflection can't see field initializers. It's a declaration that every Flow Instance has the field set when it's created (by an initializer or by every constructor). The declaration is verified when the Flow starts: if the field is `null`, the Flow fails right away with a clear error, rather than somewhere mid-flight. It can't be combined with `@Nullable`.
 
 To read a field that may legitimately be `null`, use `@Nullable @In` or `@InOut NullableInOutPrm<...>` instead.
 
@@ -464,7 +465,7 @@ An Event Profile's state (one instance per Flow) is created with its no-arg cons
 
      1 |  @EventProfileContainer(name = "Metrics")
      2 |  public class MetricsProfile {
-     3 |    @State(initialized = true) Integer stepCount = 0;
+     3 |    @State(init = Init.INITIALIZED) Integer stepCount = 0;
      4 |
      5 |    @EventFunction(types = EventType.BEFORE_STEP, concurrency = Concurrency.SYNCHRONIZED)
      6 |    static void countStep(@InOut InOutPrm<Integer> stepCount) {
@@ -567,6 +568,27 @@ By default (`EventExceptionHandler.LOGGING`) failures are logged at `WARNING` vi
 
 The handler is called on a Flower scheduler thread, so it should be fast and non-blocking. If the handler itself throws, its exception (with the original one attached as suppressed) is logged to `com.flower.events`, and otherwise ignored: it never affects the Flow or the remaining Event Functions.
 
+
+## Dependency Injection
+
+Shared, engine-wide objects (API clients, repositories, clocks, ...) reach Flows and EventProfiles through Dependency Injection, without Flow constructors or persistence. A DI profile is a type annotated with `@DependencyInjectionProfile` (often an interface), whose `@DependencyInjectionState` getters provide dependencies by name. One instance is registered per engine, so production code registers a real implementation and tests a mock:
+
+     1 |  @DependencyInjectionProfile
+     2 |  public interface KucoinDeps {
+     3 |    @DependencyInjectionState KucoinClient getKucoinClient();   // provides "kucoinClient"
+     4 |  }
+     5 |
+     6 |  @FlowType(firstStep = "PLACE_ORDER")
+     7 |  @Inject(KucoinDeps.class)
+     8 |  public class SellDownFlow {
+     9 |    @State(init = Init.INJECTED) KucoinClient kucoinClient;      // filled when the Flow is created
+    10 |    ...
+    11 |  }
+    12 |
+    13 |  flower.registerDependencyInjectionProfile(KucoinDeps.class, new RealKucoinDeps());
+    14 |  flower.registerFlowWithDependencies(SellDownFlow.class);
+
+Injected fields are read like any State field (`@In`, `@InFromFlow`), but are read-only. Register DI profiles before the Flows and EventProfiles that use them: wiring errors (no provider, several providers, wrong type) fail the registration call. Default DI profiles (`registerDependencyInjectionProfile(type, instance, true)`) and `@DisableDefaultDependencyInjection` work like default EventProfiles; an EventProfile gets its own `@Inject`, not its Flow's. A field already set when the Flow is created fails it by default, see `setPresetInjectedFields`. Injected fields are never persisted, and are injected again on resume. Getters must return dependencies managed outside the Flow, never acquire per-Flow resources that need cleanup: injection isn't transactional, and a Flow failing while it's created fires no Events. See [docs/dependency-injection.md](docs/dependency-injection.md).
 
 ## Resuming a Flow from an Event boundary
 

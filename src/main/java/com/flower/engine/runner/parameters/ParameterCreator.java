@@ -56,6 +56,18 @@ public abstract class ParameterCreator {
         annotationType, flowName, functionOrCallName, parameterName, flowFieldName);
   }
 
+  /** Create an error message that an INJECTED field is not allowed */
+  String getInjectedFieldNotAllowedMessage(
+      String annotationType,
+      String flowName,
+      String functionOrCallName,
+      String parameterName,
+      String flowFieldName) {
+    return String.format(
+        "%s parameter can't refer to @State(init = INJECTED) field, which is read-only: Flow [%s] Function [%s] Parameter name [%s] State field name [%s]",
+        annotationType, flowName, functionOrCallName, parameterName, flowFieldName);
+  }
+
   /**
    * Get first generic &lt;T&gt; type for a generic class. Use case - get inner type for
    * OutPrm&lt;T&gt;, InOutPrm&lt;T&gt;

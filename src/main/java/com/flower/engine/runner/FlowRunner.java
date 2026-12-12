@@ -6,6 +6,7 @@ import com.flower.conf.FlowExecCallback;
 import com.flower.conf.FlowId;
 import com.flower.conf.FlowResumer;
 import com.flower.conf.InternalFlowExec;
+import com.flower.conf.PresetInjectedFields;
 import com.flower.conf.UnattachedEventProfileStates;
 import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
@@ -36,6 +37,7 @@ public class FlowRunner implements FlowExecCallback {
   private final ScheduledExecutorService scheduler;
   private final EventExceptionReporter eventExceptionReporter = new EventExceptionReporter();
   private volatile UnattachedEventProfileStates unattachedEventProfileStates = UnattachedEventProfileStates.FAIL;
+  private volatile PresetInjectedFields presetInjectedFields = PresetInjectedFields.FAIL;
   private final SchedulerAffineExecutor functionExecutor;
   private final FlowConfigurationRepo flowConfigurationRepo;
   private final FlowCallContextCreator flowCallContextCreator;
@@ -249,6 +251,14 @@ public class FlowRunner implements FlowExecCallback {
 
   public void setUnattachedEventProfileStates(UnattachedEventProfileStates policy) {
     this.unattachedEventProfileStates = Objects.requireNonNull(policy, "policy");
+  }
+
+  public PresetInjectedFields getPresetInjectedFields() {
+    return presetInjectedFields;
+  }
+
+  public void setPresetInjectedFields(PresetInjectedFields policy) {
+    this.presetInjectedFields = Objects.requireNonNull(policy, "policy");
   }
 
   public ScheduledExecutorService getScheduler() {

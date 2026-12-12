@@ -30,6 +30,11 @@ public class EventProfileContainerRecord extends ContainerRecord {
   @Nullable public final Supplier<?> stateFactory;
 
   public Map<String, StateFieldRecord> state;
+  /**
+   * INJECTED State fields bound to DI getters, by {@code @State} name; resolved at registration, and again when
+   * a DI profile is registered.
+   */
+  public Map<String, InjectionBinding> injectionBindings = Map.of();
 
   public Map<String, EventRecord> eventFunctions;
   public Map<String, EventCallRecord> eventCalls;

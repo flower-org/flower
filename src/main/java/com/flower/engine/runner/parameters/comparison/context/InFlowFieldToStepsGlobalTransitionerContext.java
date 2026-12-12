@@ -6,7 +6,9 @@ import java.lang.reflect.Type;
 import java.lang.reflect.TypeVariable;
 import java.util.ArrayList;
 import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import javax.annotation.Nullable;
 
 /** Flow field injected into */
@@ -43,12 +45,16 @@ public class InFlowFieldToStepsGlobalTransitionerContext implements GenericCompa
     // Therefore, each of global function type bounds must be assignable from at least one of Flow
     // Field type bounds.
     // Flow Field type >= Global function type
-    if (InCallFunctionArgumentToGlobalFunctionContext.eachBoundIsAssignableFromAtLeastOneBound(
-        fromFlowFieldType, toGlobalTransitionerParameterType, this)) {
-      // And in the context of the call, global function's TypeVariable assumes the top level Flow
-      // representation of Field type
-      Type flowFieldVariableTopLevelType =
-          fromFlowRecord.toFlowScope(fromFlowFieldType, fromFunction, fromFlowFieldFlowType);
+    // In the context of the call, global function's TypeVariable assumes the top level Flow representation of
+    // Field type: provisionally while its bounds are checked (see ProvisionalAssignments), then recorded
+    Type flowFieldVariableTopLevelType =
+        fromFlowRecord.toFlowScope(fromFlowFieldType, fromFunction, fromFlowFieldFlowType);
+    if (provisionalAssignments.check(
+        toGlobalTransitionerParameterType,
+        flowFieldVariableTopLevelType,
+        () ->
+            InCallFunctionArgumentToGlobalFunctionContext.eachBoundIsAssignableFromAtLeastOneBound(
+                fromFlowFieldType, toGlobalTransitionerParameterType, this, boundChecksInProgress))) {
       assumedTypes.add(
           new GlobalFunctionAssumedType(
               toGlobalTransitionerParameterType.getName(), flowFieldVariableTopLevelType));
@@ -67,7 +73,7 @@ public class InFlowFieldToStepsGlobalTransitionerContext implements GenericCompa
     // comparison is regular.
     return InCallFunctionArgumentToGlobalFunctionContext
         .typeIsAssignableFromAtLeastOneBoundOfTypeVariable(
-            fromFlowFieldType, toGlobalTransitionerParameterType, this);
+            fromFlowFieldType, toGlobalTransitionerParameterType, this, boundChecksInProgress);
 
     // Since global function type is non-variable, there is no related type assumption.
   }
@@ -78,23 +84,29 @@ public class InFlowFieldToStepsGlobalTransitionerContext implements GenericCompa
     // Global function variable type should be able to assume the type imposed by Flow Field type.
     // Therefore, all global function type bounds must be assignable FROM Flow Field type.
     // Flow field type >= Global function type
+    // In the context of the call, global function's TypeVariable assumes the given FlowField type, in the top level
+    // Flow's scope (as for a TypeVariable, see isAssignableVariable): provisionally while its bounds are checked,
+    // then recorded
+    Type flowFieldTopLevelType = fromFlowRecord.toFlowScope(fromFlowFieldType, fromFunction, fromFlowFieldFlowType);
     boolean result =
-        InCallFunctionArgumentToGlobalFunctionContext.typeIsAssignableToAllBoundsOfTypeVariable(
-            fromFlowFieldType, toGlobalTransitionerParameterType, this);
-
-    // And in the context of the call, global function's TypeVariable assumes the given FlowField
-    // type.
-    // In the top level Flow's scope (as for a TypeVariable, see isAssignableVariable)
+        provisionalAssignments.check(
+            toGlobalTransitionerParameterType,
+            flowFieldTopLevelType,
+            () ->
+                InCallFunctionArgumentToGlobalFunctionContext.typeIsAssignableToAllBoundsOfTypeVariable(
+                    fromFlowFieldType, toGlobalTransitionerParameterType, this, boundChecksInProgress));
     if (result) {
       assumedTypes.add(
-          new GlobalFunctionAssumedType(
-              toGlobalTransitionerParameterType.getName(),
-              fromFlowRecord.toFlowScope(fromFlowFieldType, fromFunction, fromFlowFieldFlowType)));
+          new GlobalFunctionAssumedType(toGlobalTransitionerParameterType.getName(), flowFieldTopLevelType));
     }
     return result;
   }
 
   private final List<GlobalFunctionAssumedType> assumedTypes = new ArrayList<>();
+  /** See InCallFunctionArgumentToGlobalFunctionContext.boundChecksInProgress. */
+  private final Set<List<Object>> boundChecksInProgress = new HashSet<>();
+  /** See ProvisionalAssignments. */
+  private final ProvisionalAssignments provisionalAssignments = new ProvisionalAssignments();
 
   @Override
   public List<GlobalFunctionAssumedType> getAssumedTypes() {

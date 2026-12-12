@@ -26,16 +26,15 @@ public @interface State {
   boolean isConst() default false;
 
   /**
-   * Declares that the state field is always initialized (non-null) when the Flow or EventProfile
-   * instance is created, e.g. by a field initializer ({@code @State(initialized = true) Integer x = 0;})
-   * or by every constructor. Such fields are treated as initialized by Flower's null-safety check,
-   * like final fields. The declaration is verified when the Flow starts (or the EventProfile instance
-   * is created): if the field is null, the Flow fails.
+   * How the state field is initialized when the Flow or EventProfile instance is created. {@link
+   * Init#INITIALIZED} and {@link Init#INJECTED} fields are treated as initialized by Flower's null-safety
+   * check, like final fields, and are verified non-null when the Flow starts (or the EventProfile instance is
+   * created): if one is null, the Flow fails.
    *
-   * <p>Not needed for final fields and fields of primitive types, which are always treated as
-   * initialized. Can't be combined with @Nullable.
+   * <p>{@link Init#INITIALIZED} isn't needed for final fields and fields of primitive types, which are always
+   * treated as initialized. Neither can be combined with @Nullable.
    *
-   * @return True, if the state field is initialized on creation.
+   * @return how the state field is initialized on creation
    */
-  boolean initialized() default false;
+  Init init() default Init.NONE;
 }

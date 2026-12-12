@@ -1,5 +1,7 @@
 package com.flower.engine.configuration;
 
+import com.flower.anno.di.DisableDefaultDependencyInjection;
+import com.flower.anno.di.Inject;
 import com.flower.anno.event.DisableDefaultEventProfiles;
 import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.flow.FlowType;
@@ -17,8 +19,9 @@ import java.util.Set;
  * Finds the Flower types (Flows, EventProfiles, Global Function containers) a Flower type refers to:
  * classes in its annotation attributes ({@code @EventProfiles}, {@code @StepCall}, {@code @EventCall},
  * {@code @FlowType(extendz)}, ...) and in its function parameter types ({@code FlowFactoryPrm<ChildFlow>},
- * ...), including those of its superclasses. {@code @DisableDefaultEventProfiles} is ignored: it refers to
- * EventProfiles the Flow doesn't use.
+ * ...), including those of its superclasses. {@code @DisableDefaultEventProfiles} and {@code
+ * @DisableDefaultDependencyInjection} are ignored, as they refer to profiles the Flow doesn't use, and so is {@code
+ * @Inject}, which refers to DI profiles, registered as instances.
  */
 final class FlowDependencies {
   private FlowDependencies() {}
@@ -49,7 +52,11 @@ final class FlowDependencies {
 
   static void addFromAnnotations(Annotation[] annotations, Set<Class<?>> referenced) {
     for (Annotation annotation : annotations) {
-      if (annotation instanceof DisableDefaultEventProfiles) {
+      // They list types the Flow doesn't use (disabled defaults), or DI profiles, which are instances registered
+      // with the engine, even if a class is also another Flower type
+      if (annotation instanceof DisableDefaultEventProfiles
+          || annotation instanceof DisableDefaultDependencyInjection
+          || annotation instanceof Inject) {
         continue;
       }
       for (Method attribute : annotation.annotationType().getDeclaredMethods()) {

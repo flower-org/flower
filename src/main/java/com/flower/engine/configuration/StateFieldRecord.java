@@ -1,5 +1,6 @@
 package com.flower.engine.configuration;
 
+import com.flower.anno.flow.Init;
 import com.flower.anno.flow.State;
 
 import javax.annotation.Nullable;
@@ -12,8 +13,8 @@ public class StateFieldRecord {
   public final String stateFieldName;
   public final boolean isFinal;
   public final boolean isNullable;
-  /** Declared as @State(initialized = true). */
-  public final boolean isDeclaredInitialized;
+  /** {@code @State(init)}. */
+  public final Init init;
 
   public StateFieldRecord(
       Class<?> stateFieldClass,
@@ -28,15 +29,15 @@ public class StateFieldRecord {
     this.stateFieldName = stateFieldName;
     this.isFinal = isFinal;
     this.isNullable = isNullable;
-    this.isDeclaredInitialized = annotation.initialized();
+    this.init = annotation.init();
   }
 
   /**
    * Whether Flower's null-safety check treats the field as initialized when the Flow / EventProfile
-   * instance is created: non-@Nullable, and final, primitive or declared @State(initialized = true).
+   * instance is created: non-@Nullable, and final, primitive, or declared @State(init = INITIALIZED / INJECTED).
    */
   public boolean isInitializedOnCreation() {
     return !isNullable
-        && (isFinal || stateField.getType().isPrimitive() || isDeclaredInitialized);
+        && (isFinal || stateField.getType().isPrimitive() || init != Init.NONE);
   }
 }

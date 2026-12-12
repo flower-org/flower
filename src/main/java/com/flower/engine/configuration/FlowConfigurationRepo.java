@@ -12,6 +12,7 @@ import java.util.Collection;
 import java.util.Deque;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -32,6 +33,13 @@ public class FlowConfigurationRepo {
 
   private final List<Class<?>> defaultEventProfiles;
 
+  private final Map<Class<?>, DependencyInjectionProfileRecord> dependencyInjectionProfileByType;
+  private final List<Class<?>> defaultDependencyInjectionProfiles;
+  /** Set by {@link #initialize()}: the engine then has bound DI profiles to Flows, and won't rebind them. */
+  private boolean initialized;
+  /** False for an engine that only builds diagrams: its Flows never run, so they aren't bound to DI profiles. */
+  private boolean bindsDependencyInjection = true;
+
   public FlowConfigurationRepo() {
     flowTypeByClass = new HashMap<>();
     flowTypeByName = new HashMap<>();
@@ -41,6 +49,83 @@ public class FlowConfigurationRepo {
     eventProfileContainerByName = new HashMap<>();
     eventProfileContainerNameByClass = new HashMap<>();
     defaultEventProfiles = new ArrayList<>();
+    dependencyInjectionProfileByType = new LinkedHashMap<>();
+    defaultDependencyInjectionProfiles = new ArrayList<>();
+  }
+
+  /**
+   * Register a Dependency Injection profile. Re-resolves the INJECTED fields of the Flows and EventProfiles
+   * registered so far, as a new default profile may collide with their providers; if one fails, the profile
+   * isn't registered.
+   *
+   * @param type DI profile type, the key of {@code @Inject}
+   * @param instance the shared instance
+   * @param isDefault true - attached to every Flow and EventProfile, unless disabled
+   * @throws IllegalStateException after {@link #initialize()}, which binds DI profiles to Flows once
+   */
+  public void registerDependencyInjectionProfile(Class<?> type, Object instance, boolean isDefault) {
+    if (initialized)
+      throw new IllegalStateException(
+          "Register DI profiles before initialize(): Flows and EventProfiles are already bound to their DI "
+              + "profiles. DI profile type: ["
+              + type.getName()
+              + "]");
+    if (dependencyInjectionProfileByType.containsKey(type))
+      throw new IllegalStateException("Duplicate DI profile type: [" + type.getName() + "]");
+    DependencyInjectionProfileRecord record = new DependencyInjectionProfileRecord(type, instance, isDefault);
+
+    Map<Class<?>, DependencyInjectionProfileRecord> profiles = new LinkedHashMap<>(dependencyInjectionProfileByType);
+    profiles.put(type, record);
+    List<Class<?>> defaults = new ArrayList<>(defaultDependencyInjectionProfiles);
+    if (isDefault) defaults.add(type);
+
+    Map<FlowTypeRecord, Map<String, InjectionBinding>> flowBindings = new HashMap<>();
+    for (FlowTypeRecord flow : flowTypeByClass.values()) {
+      flowBindings.put(flow, resolveFlowInjection(flow.flowType, flow.flowTypeName, profiles, defaults));
+    }
+    Map<EventProfileContainerRecord, Map<String, InjectionBinding>> eventProfileBindings = new HashMap<>();
+    for (EventProfileContainerRecord eventProfile : eventProfileContainerByClass.values()) {
+      eventProfileBindings.put(
+          eventProfile,
+          resolveEventProfileInjection(
+              eventProfile.eventProfileContainerType, eventProfile.eventProfileName, profiles, defaults));
+    }
+
+    dependencyInjectionProfileByType.put(type, record);
+    if (isDefault) defaultDependencyInjectionProfiles.add(type);
+    flowBindings.forEach((flow, bindings) -> flow.injectionBindings = bindings);
+    eventProfileBindings.forEach((eventProfile, bindings) -> eventProfile.injectionBindings = bindings);
+  }
+
+  /**
+   * For an engine that only builds diagrams, e.g. {@code Flower.buildMermaidGraph}: Flows and EventProfiles registered
+   * afterwards aren't bound to DI profiles, so their INJECTED fields need no DI profiles registered. Their Flows
+   * must never run: INJECTED fields would stay null. Call before registering anything.
+   */
+  public void skipDependencyInjectionForDiagrams() {
+    if (!flowTypeByClass.isEmpty() || !eventProfileContainerByClass.isEmpty())
+      throw new IllegalStateException("Skip DI before registering Flows or EventProfiles");
+    bindsDependencyInjection = false;
+  }
+
+  Map<String, InjectionBinding> resolveFlowInjection(
+      Class<?> flowType,
+      String flowTypeName,
+      Map<Class<?>, DependencyInjectionProfileRecord> profiles,
+      List<Class<?>> defaults) {
+    if (!bindsDependencyInjection) return Map.of();
+    return DependencyInjectionResolver.resolve(
+        flowType, true, String.format("Flow [%s]", flowTypeName), profiles, defaults);
+  }
+
+  Map<String, InjectionBinding> resolveEventProfileInjection(
+      Class<?> eventProfileType,
+      String eventProfileName,
+      Map<Class<?>, DependencyInjectionProfileRecord> profiles,
+      List<Class<?>> defaults) {
+    if (!bindsDependencyInjection) return Map.of();
+    return DependencyInjectionResolver.resolve(
+        eventProfileType, false, String.format("EventProfile [%s]", eventProfileName), profiles, defaults);
   }
 
   /**
@@ -137,6 +222,9 @@ public class FlowConfigurationRepo {
 
     FlowTypeRecord flowTypeRecord =
         new FlowTypeRecord(flowType, annotation, flowTypeName, parentFlowType, eventProfileContainerNameByClass);
+    flowTypeRecord.injectionBindings =
+        resolveFlowInjection(
+            flowType, flowTypeName, dependencyInjectionProfileByType, defaultDependencyInjectionProfiles);
 
     flowTypeByClass.put(flowType, flowTypeRecord);
     flowTypeByName.put(flowTypeName, flowTypeRecord);
@@ -198,6 +286,12 @@ public class FlowConfigurationRepo {
     EventProfileContainerRecord eventProfileContainerRecord =
         new EventProfileContainerRecord(
             eventProfileContainerType, annotation, eventProfileName, stateFactory);
+    eventProfileContainerRecord.injectionBindings =
+        resolveEventProfileInjection(
+            eventProfileContainerType,
+            eventProfileName,
+            dependencyInjectionProfileByType,
+            defaultDependencyInjectionProfiles);
 
     eventProfileContainerByClass.put(eventProfileContainerType, eventProfileContainerRecord);
     eventProfileContainerByName.put(eventProfileName, eventProfileContainerRecord);
@@ -207,6 +301,7 @@ public class FlowConfigurationRepo {
   }
 
   public void initialize() {
+    initialized = true;
     ImmutableList<FlowTypeRecord> flowTypes = ImmutableList.copyOf(flowTypeByName.values());
 
     // TODO: Topological sort implementation can be improved?

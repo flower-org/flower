@@ -1,5 +1,6 @@
 package com.flower.engine.function;
 
+import com.flower.anno.flow.Init;
 import com.flower.utilities.FlowerException;
 
 import java.lang.reflect.Field;
@@ -7,33 +8,42 @@ import java.lang.reflect.Field;
 public class StateField {
   public final Class<?> stateFieldClass;
   public final Field field;
+  /** {@code @State} name, which may differ from the Java field's. */
+  public final String stateFieldName;
   public final boolean isFinal;
   public final boolean isNullable;
-  /** Declared as @State(initialized = true). */
-  public final boolean isDeclaredInitialized;
+  /** {@code @State(init)}. */
+  public final Init init;
 
   public StateField(
       Class<?> stateFieldClass,
       Field field,
+      String stateFieldName,
       boolean isFinal,
       boolean isNullable,
-      boolean isDeclaredInitialized) {
+      Init init) {
     this.stateFieldClass = stateFieldClass;
     this.field = field;
+    this.stateFieldName = stateFieldName;
     this.field.setAccessible(true);
     this.isFinal = isFinal;
     this.isNullable = isNullable;
-    this.isDeclaredInitialized = isDeclaredInitialized;
+    this.init = init;
   }
 
   /** See {@code StateFieldRecord.isInitializedOnCreation()}. */
   public boolean isInitializedOnCreation() {
-    return !isNullable && (isFinal || field.getType().isPrimitive() || isDeclaredInitialized);
+    return !isNullable && (isFinal || field.getType().isPrimitive() || init != Init.NONE);
   }
 
-  /** Whether the field's @State(initialized = true) declaration must be verified on creation. */
+  /** Whether the field is filled by Dependency Injection: read-only for functions. */
+  public boolean isInjected() {
+    return init == Init.INJECTED;
+  }
+
+  /** Whether the field's @State(init = INITIALIZED / INJECTED) declaration must be verified on creation. */
   public boolean mustBeVerifiedOnCreation() {
-    return isDeclaredInitialized && !field.getType().isPrimitive();
+    return init != Init.NONE && !field.getType().isPrimitive();
   }
 
   public Object getFieldValue(Object flowState) {

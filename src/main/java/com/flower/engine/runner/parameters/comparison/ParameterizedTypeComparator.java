@@ -72,7 +72,7 @@ public class ParameterizedTypeComparator {
    * @return the matching supertype, or null if not found
    */
   @Nullable
-  static Type findSupertype(Type type, Class<?> target) {
+  public static Type findSupertype(Type type, Class<?> target) {
     Class<?> rawType = rawClass(type);
     if (rawType == null || !target.isAssignableFrom(rawType)) {
       return null;

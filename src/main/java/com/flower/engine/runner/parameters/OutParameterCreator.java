@@ -67,6 +67,10 @@ public class OutParameterCreator extends ParameterCreator {
       throw new IllegalStateException(
           getFinalFieldNotAllowedMessage(
               typeStr, flowName, functionOrCallName, parameterName, flowStateFieldName));
+    if (stateFieldRecord.isInjected())
+      throw new IllegalStateException(
+          getInjectedFieldNotAllowedMessage(
+              typeStr, flowName, functionOrCallName, parameterName, flowStateFieldName));
 
     Type parameterType = getInnerType(baseParameter.genericParameterType);
     Type flowFieldType = stateFieldRecord.field.getGenericType();
@@ -146,6 +150,10 @@ public class OutParameterCreator extends ParameterCreator {
     if (stateFieldRecord.isFinal)
       throw new IllegalStateException(
           getFinalFieldNotAllowedMessage(
+              typeStr, flowName, functionOrCallName, parameterName, flowStateFieldName));
+    if (stateFieldRecord.isInjected())
+      throw new IllegalStateException(
+          getInjectedFieldNotAllowedMessage(
               typeStr, flowName, functionOrCallName, parameterName, flowStateFieldName));
 
     // field <- call <- global
@@ -248,6 +256,10 @@ public class OutParameterCreator extends ParameterCreator {
     if (stateFieldRecord.isFinal)
       throw new IllegalStateException(
           getFinalFieldNotAllowedMessage(
+              typeStr, flowName, functionOrCallName, parameterName, flowStateFieldName));
+    if (stateFieldRecord.isInjected())
+      throw new IllegalStateException(
+          getInjectedFieldNotAllowedMessage(
               typeStr, flowName, functionOrCallName, parameterName, flowStateFieldName));
 
     Type flowFieldType = stateFieldRecord.field.getGenericType();

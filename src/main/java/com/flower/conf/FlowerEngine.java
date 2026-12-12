@@ -38,6 +38,78 @@ public interface FlowerEngine {
   UnattachedEventProfileStates getUnattachedEventProfileStates();
 
   /**
+   * Sets what happens to a preset {@code @State(init = Init.INJECTED)} field, one already non-null when a Flow
+   * or EventProfile instance is created: fail the Flow, keep the value, or overwrite it with the injected one.
+   * Defaults to {@link PresetInjectedFields#FAIL}. Can be changed at any time; applies to Flows created
+   * afterwards, new or resumed.
+   *
+   * @param policy policy
+   */
+  void setPresetInjectedFields(PresetInjectedFields policy);
+
+  /**
+   * What happens to preset {@code @State(init = Init.INJECTED)} fields, see {@link #setPresetInjectedFields}.
+   *
+   * @return policy
+   */
+  PresetInjectedFields getPresetInjectedFields();
+
+  /**
+   * Registers a Dependency Injection profile: a single instance, shared by all Flows, whose {@code
+   * @DependencyInjectionState} getters fill the {@code @State(init = Init.INJECTED)} fields of the Flows and
+   * EventProfiles it's attached to ({@code @Inject}, or as a default).
+   *
+   * <p>Register DI profiles before the Flows and EventProfiles that use them: their INJECTED fields are resolved
+   * when they're registered, so wiring errors are reported right away. Registering a default profile later
+   * re-checks the Flows and EventProfiles already registered, and fails if it would break one of them (e.g. two
+   * profiles providing the same field). See docs/dependency-injection.md.
+   *
+   * @param type the DI profile type, annotated with {@code @DependencyInjectionProfile}, the key {@code @Inject}
+   *     refers to; may be an interface; can't be generic; one instance per type
+   * @param instance thread-safe instance of {@code type}, used by all Flows concurrently; its getters return
+   *     dependencies managed outside the Flows, never per-Flow resources that need cleanup (a Flow failing while it's
+   *     created fires no Events, and fields injected before a failing getter stay set)
+   * @param isDefault true - attached to every Flow and EventProfile, unless disabled with {@code
+   *     @DisableDefaultDependencyInjection}
+   * @param <P> DI profile type
+   * @throws IllegalStateException if the type or its getters are invalid, it's already registered, it breaks a
+   *     Flow or EventProfile already registered, or the engine is initialized: Flows are bound to their DI
+   *     profiles once, in {@link #initialize}
+   */
+  <P> void registerDependencyInjectionProfile(Class<P> type, P instance, boolean isDefault);
+
+  /**
+   * {@link #registerDependencyInjectionProfile(Class, Object, boolean)}, not as a default DI profile.
+   *
+   * @param type DI profile type
+   * @param instance thread-safe instance of {@code type}
+   * @param <P> DI profile type
+   */
+  default <P> void registerDependencyInjectionProfile(Class<P> type, P instance) {
+    registerDependencyInjectionProfile(type, instance, false);
+  }
+
+  /**
+   * {@link #registerDependencyInjectionProfile(Class, Object, boolean)}, with the type being the single type
+   * annotated with {@code @DependencyInjectionProfile} in {@code instance}'s class hierarchy (its class,
+   * superclasses and interfaces).
+   *
+   * @param instance thread-safe DI profile instance
+   * @param isDefault true - attached to every Flow and EventProfile, unless disabled
+   * @throws IllegalStateException if there are no such types, or several: use the explicit-type form
+   */
+  void registerDependencyInjectionProfile(Object instance, boolean isDefault);
+
+  /**
+   * {@link #registerDependencyInjectionProfile(Object, boolean)}, not as a default DI profile.
+   *
+   * @param instance thread-safe DI profile instance
+   */
+  default void registerDependencyInjectionProfile(Object instance) {
+    registerDependencyInjectionProfile(instance, false);
+  }
+
+  /**
    * Registers Flow types. Their dependencies (EventProfiles, Global Functions, child Flows, ...) must be
    * registered separately, see {@link #registerFlowWithDependencies}.
    *
@@ -53,8 +125,9 @@ public interface FlowerEngine {
    * {@code FlowRepoPrm<OtherFlow>}, ...). Types already registered are skipped, so it can be combined
    * with the other {@code register} methods.
    *
-   * <p>Not discovered: default EventProfiles (see {@link #registerEventProfile(Class, boolean)}), and
-   * child Flows only known at runtime (a dynamic {@code @FlowFactory} with a type variable).
+   * <p>Not discovered: default EventProfiles (see {@link #registerEventProfile(Class, boolean)}), DI profiles
+   * (see {@link #registerDependencyInjectionProfile(Class, Object, boolean)}), and child Flows only known at
+   * runtime (a dynamic {@code @FlowFactory} with a type variable).
    *
    * @param flowTypes Flow types
    */

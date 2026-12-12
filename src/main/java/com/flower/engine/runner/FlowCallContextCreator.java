@@ -18,6 +18,7 @@ import com.flower.engine.runner.event.EventExceptionReporter;
 import com.flower.engine.runner.event.EventFunction;
 import com.flower.engine.runner.event.EventProfileForFlowTypeCallContext;
 import com.flower.engine.runner.parameters.FunctionCallParameterCreator;
+import com.flower.engine.runner.state.Injector;
 import com.flower.engine.runner.state.StateAccessConfig;
 import com.flower.engine.runner.step.ExpectedInitializedField;
 import com.flower.engine.runner.step.InternalTransition;
@@ -41,8 +42,10 @@ import static com.google.common.base.Preconditions.checkNotNull;
 public class FlowCallContextCreator {
   final FunctionCallParameterCreator functionCallParameterCreator;
   final StepCallContextCreator stepCallContextCreator;
+  final FlowRunner flowRunner;
 
   public FlowCallContextCreator(FlowRunner flowRunner) {
+    this.flowRunner = flowRunner;
     this.functionCallParameterCreator = new FunctionCallParameterCreator(flowRunner);
     this.stepCallContextCreator = new StepCallContextCreator(flowRunner);
   }
@@ -149,6 +152,8 @@ public class FlowCallContextCreator {
         firstStepName,
         eventContexts,
         flowStateAccessConfig,
+        Injector.of(flowTypeRecord.injectionBindings, flowStateAccessConfig),
+        flowRunner::getPresetInjectedFields,
         eventExceptionReporter,
         functionExecutor,
         scheduler);
@@ -194,7 +199,7 @@ public class FlowCallContextCreator {
     Set<String> constructorInitializedFields = new HashSet<>();
     for (StateField fields : flowStateAccessConfig.stateFieldMap.values()) {
       if (fields.isInitializedOnCreation()) {
-        constructorInitializedFields.add(fields.field.getName());
+        constructorInitializedFields.add(fields.stateFieldName);
       }
     }
 
@@ -268,9 +273,10 @@ public class FlowCallContextCreator {
           new StateField(
               stateFieldRecord.stateFieldClass,
               stateFieldRecord.stateField,
+              stateFieldRecord.stateFieldName,
               stateFieldRecord.isFinal,
               stateFieldRecord.isNullable,
-              stateFieldRecord.isDeclaredInitialized));
+              stateFieldRecord.init));
 
     return new StateAccessConfig(stateParameterMap);
   }
@@ -333,6 +339,7 @@ public class FlowCallContextCreator {
         eventProfile.stateFactory,
         eventFunctionsByType,
         eventProfileStateAccessConfig,
+        Injector.of(eventProfile.injectionBindings, eventProfileStateAccessConfig),
         flowStateAccessConfig);
   }
 

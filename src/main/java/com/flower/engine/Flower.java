@@ -6,12 +6,18 @@ import com.flower.conf.FlowResume;
 import com.flower.conf.FlowResumer;
 import com.flower.conf.FlowerEngine;
 import com.flower.conf.MermaidOptions;
+import com.flower.conf.PresetInjectedFields;
 import com.flower.conf.UnattachedEventProfileStates;
 import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
+import com.flower.anno.di.DependencyInjectionProfile;
 import com.flower.engine.runner.FlowCallContext;
 import com.flower.engine.runner.FlowRunner;
 import com.flower.executor.TaskCheckingExecutor;
+import java.util.ArrayDeque;
+import java.util.Arrays;
+import java.util.Deque;
+import java.util.LinkedHashSet;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -73,6 +79,46 @@ public class Flower implements FlowerEngine {
   }
 
   @Override
+  public void setPresetInjectedFields(PresetInjectedFields policy) {
+    flowRunner.setPresetInjectedFields(policy);
+  }
+
+  @Override
+  public PresetInjectedFields getPresetInjectedFields() {
+    return flowRunner.getPresetInjectedFields();
+  }
+
+  @Override
+  public <P> void registerDependencyInjectionProfile(Class<P> type, P instance, boolean isDefault) {
+    flowConfigurationRepo.registerDependencyInjectionProfile(
+        Objects.requireNonNull(type, "type"), Objects.requireNonNull(instance, "instance"), isDefault);
+  }
+
+  @Override
+  public void registerDependencyInjectionProfile(Object instance, boolean isDefault) {
+    Objects.requireNonNull(instance, "instance");
+    Set<Class<?>> profileTypes = new LinkedHashSet<>();
+    Deque<Class<?>> toVisit = new ArrayDeque<>();
+    Set<Class<?>> visited = new LinkedHashSet<>();
+    toVisit.add(instance.getClass());
+    while (!toVisit.isEmpty()) {
+      Class<?> c = toVisit.poll();
+      if (!visited.add(c)) continue;
+      if (c.isAnnotationPresent(DependencyInjectionProfile.class)) profileTypes.add(c);
+      if (c.getSuperclass() != null) toVisit.add(c.getSuperclass());
+      toVisit.addAll(Arrays.asList(c.getInterfaces()));
+    }
+    if (profileTypes.size() != 1) {
+      throw new IllegalStateException(
+          String.format(
+              "DI profile instance of [%s] must have exactly one @DependencyInjectionProfile type in its class "
+                  + "hierarchy, has %s: use registerDependencyInjectionProfile(type, instance)",
+              instance.getClass().getName(), profileTypes));
+    }
+    flowConfigurationRepo.registerDependencyInjectionProfile(profileTypes.iterator().next(), instance, isDefault);
+  }
+
+  @Override
   public void registerFlow(final Class<?>... flowTypes) {
     for (Class<?> flowType : flowTypes) {
       flowConfigurationRepo.registerFlowType(flowType);
@@ -87,8 +133,9 @@ public class Flower implements FlowerEngine {
    * {@code FlowRepoPrm<OtherFlow>}, ...). Types already registered are skipped, so it can be combined
    * with the other {@code register} methods.
    *
-   * <p>Not discovered: default EventProfiles (see {@link #registerEventProfile(Class, boolean)}), and
-   * child Flows only known at runtime (a dynamic {@code @FlowFactory} with a type variable).
+   * <p>Not discovered: default EventProfiles (see {@link #registerEventProfile(Class, boolean)}), DI profiles,
+   * which are instances (see {@link #registerDependencyInjectionProfile(Class, Object, boolean)}), and child Flows
+   * only known at runtime (a dynamic {@code @FlowFactory} with a type variable).
    */
   @Override
   public void registerFlowWithDependencies(final Class<?>... flowTypes) {
@@ -107,6 +154,9 @@ public class Flower implements FlowerEngine {
    *   System.out.println(com.flower.engine.Flower.buildMermaidGraph(java.lang.invoke.MethodHandles.lookup().lookupClass()));
    * }
    * }</pre>
+   *
+   * <p>The temporary Flower never runs Flows, so it doesn't bind {@code @State(init = Init.INJECTED)} fields to DI
+   * profiles: diagrams of Flows using Dependency Injection need no DI profiles registered.
    */
   public static String buildMermaidGraph(Class<?> flowType) {
     return buildMermaidGraph(flowType, MermaidOptions.DEFAULT);
@@ -116,6 +166,7 @@ public class Flower implements FlowerEngine {
   public static String buildMermaidGraph(Class<?> flowType, MermaidOptions options) {
     Flower flower = new Flower();
     try {
+      flower.flowConfigurationRepo.skipDependencyInjectionForDiagrams();
       flower.registerFlowWithDependencies(flowType);
       flower.initialize();
       return flower.getFlowExec(flowType).buildMermaidGraph(false, options);

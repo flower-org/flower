@@ -10,6 +10,7 @@ import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventProfiles;
 import com.flower.anno.event.EventType;
 import com.flower.anno.flow.FlowType;
+import com.flower.anno.flow.Init;
 import com.flower.anno.flow.State;
 import com.flower.anno.functions.SimpleStepFunction;
 import com.flower.anno.params.common.In;
@@ -85,8 +86,24 @@ public class StateInitializedTest {
           assertThrows(ExecutionException.class, () -> run(flower, SI_InitializedFlow.class, flow));
       assertTrue(
           e.getCause().getMessage().contains(
-              "State field [count] of Flow [com.flower.nullaway.SI_InitializedFlow] is declared @State(initialized = true), but it's null"),
+              "State field [count] of Flow [com.flower.nullaway.SI_InitializedFlow] is declared @State(init = INITIALIZED), but it's null"),
           e.getCause().getMessage());
+    } finally {
+      flower.shutdownScheduler();
+    }
+  }
+
+  @Test
+  void flow_stateNameDifferentFromJavaFieldName_treatedAsInitialized() throws Exception {
+    Flower flower = flower(SI_RenamedInitializedFlow.class);
+    try {
+      assertEquals(1, run(flower, SI_RenamedInitializedFlow.class, new SI_RenamedInitializedFlow()).result);
+      SI_RenamedInitializedFlow flow = new SI_RenamedInitializedFlow();
+      flow.javaCount = null;
+      ExecutionException e =
+          assertThrows(ExecutionException.class, () -> run(flower, SI_RenamedInitializedFlow.class, flow));
+      // Reported by @State name
+      assertTrue(e.getCause().getMessage().contains("State field [count]"), e.getCause().getMessage());
     } finally {
       flower.shutdownScheduler();
     }
@@ -99,7 +116,7 @@ public class StateInitializedTest {
       flower.registerFlow(SI_NullableInitializedFlow.class);
       IllegalStateException e = assertThrows(IllegalStateException.class, flower::initialize);
       assertTrue(
-          e.getMessage().contains("can't be both @Nullable and @State(initialized = true)"),
+          e.getMessage().contains("can't be both @Nullable and @State(init = INITIALIZED)"),
           e.getMessage());
     } finally {
       flower.shutdownScheduler();
@@ -142,7 +159,7 @@ public class StateInitializedTest {
               () -> run(flower, SI_NullProfileFlow.class, new SI_NullProfileFlow()));
       assertTrue(
           e.getCause().getMessage().contains(
-              "State field [count] of EventProfile [SI_NullProfile] is declared @State(initialized = true), but it's null"),
+              "State field [count] of EventProfile [SI_NullProfile] is declared @State(init = INITIALIZED), but it's null"),
           e.getCause().getMessage());
     } finally {
       flower.shutdownScheduler();
@@ -154,7 +171,19 @@ public class StateInitializedTest {
 
 @FlowType(firstStep = "step")
 class SI_InitializedFlow {
-  @State(initialized = true) Integer count = 0;
+  @State(init = Init.INITIALIZED) Integer count = 0;
+  @State Integer result;
+
+  @SimpleStepFunction
+  static Transition step(@In Integer count, @Out OutPrm<Integer> result, @Terminal Transition end) {
+    result.setOutValue(count + 1);
+    return end;
+  }
+}
+
+@FlowType(firstStep = "step")
+class SI_RenamedInitializedFlow {
+  @State(name = "count", init = Init.INITIALIZED) Integer javaCount = 0;
   @State Integer result;
 
   @SimpleStepFunction
@@ -188,7 +217,7 @@ class SI_PrimitiveFlow {
 
 @FlowType(firstStep = "step")
 class SI_NullableInitializedFlow {
-  @Nullable @State(initialized = true) Integer count = 0;
+  @Nullable @State(init = Init.INITIALIZED) Integer count = 0;
 
   @SimpleStepFunction
   static Transition step(@Terminal Transition end) {
@@ -211,7 +240,7 @@ class SI_EventFlow {
 class SI_CountingProfile {
   static final AtomicReference<Integer> seen = new AtomicReference<>();
 
-  @State(initialized = true) Integer stepCount = 0;
+  @State(init = Init.INITIALIZED) Integer stepCount = 0;
 
   public SI_CountingProfile() {}
 
@@ -265,7 +294,7 @@ class SI_NullProfileFlow {
 
 @EventProfileContainer(name = "SI_NullProfile")
 class SI_NullProfile {
-  @State(initialized = true) Integer count;
+  @State(init = Init.INITIALIZED) Integer count;
 
   public SI_NullProfile() {}
 }

@@ -188,7 +188,7 @@ these fields, not to the Flow's state:
 be null. A field counts as initialized for an Event if:
 
 - it's initialized on creation: not `@Nullable`, and `final`, of a primitive type, or declared
-  `@State(initialized = true)`; or
+  `@State(init = Init.INITIALIZED)` or `@State(init = Init.INJECTED)`; or
 - an Event that fires earlier writes it with a mandatory `@Out` / `@InOut`.
 
 For this check, Events fire in this order:
