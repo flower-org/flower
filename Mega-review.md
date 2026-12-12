@@ -2,6 +2,8 @@
 
 I reviewed the four features in the `flower` submodule at commit `065228c`, including their public APIs, implementation, documentation, existing tests, and interactions with the execution engine.
 
+**Runtime setup reassessment (`9dc6511`):** Keyed `@RuntimeStateSetup` resolves the single-flag limitation and gives fresh and resumed executions the same initialization path. The Resume score remains **7/10** because setup coordinates callers within one execution, not competing executions with the same FlowId (RES-01 and RES-02).
+
 **My overall impression is positive.** These features fit together surprisingly well. Flower is evolving from a strongly validated asynchronous state-machine engine into a more general-purpose workflow execution framework, without sacrificing much of its original programming model.
 
 However, I found several correctness issues, particularly around **execution ownership during resume, cancellation semantics, Event Bus lifecycle, and the interaction between resume and acyclic validation**.
@@ -1204,90 +1206,41 @@ Either reject excessively large values consistently at API boundaries or saturat
 
 ---
 
-## 4.2. The `@Resumed` flag (now `@RuntimeStateSetup`)
+## 4.2. Runtime state setup per execution
 
-The addition of:
+**Resolved: the first successful setup no longer suppresses unrelated work.** I recommend keeping keyed setup.
+The old `@Resumed` flag conflated how an execution started with whether its resources were ready. It also
+skipped restoration on fresh runs, so a Flow relying on `restore()` alone could start without a client.
 
-```java
-@Resumed ResumedPrm resumed
-```
+`FlowImpl` creates one `RuntimeStateSetupPrm` per execution. Fresh runs and non-terminal resumes both start
+with no keys ready. `wasResumed()` reports execution origin throughout the run; use it for recovery decisions,
+not to guard setup. Terminal resumes execute no functions. Step, Transit and Global functions can share setup;
+Event Functions cannot request it.
 
-and particularly:
-
-```java
-resumed.restore(...)
-```
-
-is a good solution to runtime-state reconstruction.
-
-The non-blocking, shared restoration approach is preferable to making execution threads wait on a synchronized initializer.
-
-However, there is an important usability constraint.
-
-### A single shared flag means a single restoration domain
-
-Suppose a Flow has two independent runtime dependencies:
+For a subscription that requires a connection, put the ordering in one helper and return its future:
 
 ```java
-RuntimeConnection connection;
-RuntimeSubscription subscription;
+return setup.ensure(CONNECTION, connection::connect)
+    .thenCompose(ignored -> setup.ensure(SUBSCRIPTION, subscription::subscribe));
 ```
 
-And different Steps contain:
+If subscribing fails, the next call retries only the subscription. A successful `false` result means another
+caller did the work or the key was already ready. **Continue after either successful result.** The keyless
+methods refer to one default key, not all keys. Every caller using a given key must establish the same state.
 
-```java
-resumed.restore(connection::connect);
-```
+### Correctness and limits
 
-and:
-
-```java
-resumed.restore(subscription::subscribe);
-```
-
-The first successful restore clears the shared flag.
-
-The second restoration may never happen.
-
-This is consistent with the design, and the README already recommends using a shared runtime holder.
-
-I would reinforce the rule:
-
-> Every call to `restore()` for the same Flow must be capable of restoring the complete runtime state represented by that flag.
-
-I would not add multiple named restoration flags yet. The current model is simpler and sufficient for many applications.
-
-### Update: replaced by `@RuntimeStateSetup`
-
-This finding was resolved by redesigning the flag rather than only documenting the rule:
-
-- **A fresh start needs the same setup as a resume.** The flag was only set by `FlowResumer.resume`, so a Flow
-  started with `runFlow` needed a second path to establish runtime state. The README's own example didn't have
-  one: on a fresh start, `restore` returned without running, and the runtime holder's client stayed null. Now
-  every execution, fresh or resumed (except terminal resumes after `AFTER_FLOW` / `FLOW_EXCEPTION`, which don't
-  execute), starts with nothing set up, and the same code establishes runtime state in both cases.
-- **Renamed** to match: `@Resumed ResumedPrm` is now `@RuntimeStateSetup RuntimeStateSetupPrm`, with
-  `ensure(setup)` (was `restore`) and `isDone()` (was the inverse of `isResumed()`). `reset()` was removed
-  rather than renamed: synchronous setup goes through `ensure` too, and check-then-mark wasn't atomic; marking
-  a key done while its setup was still running could also expose half-set-up state, and block retries if the
-  setup then failed. Whether the execution is a resume stays available as a read-only `wasResumed()`, for logical
-  recovery (see 6.2).
-- **Keyed setup domains,** contrary to the recommendation above: `ensure(key, setup)` and `isDone(key)` track
-  each key separately, so the connection / subscription example becomes:
-
-  ```java
-  setup.ensure(CONNECTION, connection::connect);
-  setup.ensure(SUBSCRIPTION, subscription::subscribe);
-  ```
-
-  Each key is set up once per execution, deduplicated and retried on its own; dependent keys compose with
-  `thenCompose`. The keyless methods use a default key, which is just one more key, so a Flow with one runtime
-  holder stays as simple as before. The cost is small (a lazily allocated map per execution), and it removes the
-  pitfall instead of documenting it.
-- **The rule above now applies per key:** every `ensure` call with the same key must set up the complete runtime
-  state that key stands for. It's stated in the `RuntimeStateSetupPrm` Javadoc and the README. Keys also allow
-  dependency cycles (A's setup ensures B, B's ensures A), which would wait forever; they aren't detected, and
-  setup dependencies are documented as required to be acyclic.
+- **Concurrency:** `RuntimeStateSetupImpl` reserves a running attempt under a per-key lock, invokes the supplier
+  outside it, and publishes success before completing callers. Callers get separate dependent futures, so
+  cancelling one wait does not cancel shared setup. The supplier runs on the calling thread and must not block.
+- **Retries and resource lifetime:** A failed attempt leaves the key retryable, but Flower does not undo partial
+  external work. Clean up partial subscriptions or make retries idempotent. A successful key stays done for the
+  execution; it is not a connection health check. Reconnection belongs in the runtime resource.
+- **Dependency cycles:** Direct same-thread reentry for the same key throws. Asynchronous self-dependencies or
+  mutual waits can still hang. `@FlowType(acyclic = true)` checks declared Flow edges, not future dependencies.
+  Prefer explicit composition as above.
+- **Memory:** The map's backing table is allocated on first use. Entries, including failed keys, remain for the
+  execution's lifetime. Use a bounded set of stable keys such as enum constants, not one key per incoming event.
 
 ---
 
@@ -1716,19 +1669,12 @@ After resuming:
 - Previously queued events may not be recoverable.
 - Outstanding poll operations must be reconstructed.
 
-The `@Resumed` mechanism is the natural place for this.
+On both fresh starts and resumes, have the consuming Step wait for its subscriptions before reading the bus.
+Only setup is shared; the single consumer still needs a new `next()` for each delivery:
 
 ```java
-resumed.restore(
-    () -> runtime.restoreSubscriptions(bus));
-```
-
-*Update:* with `@RuntimeStateSetup` (see 4.2), this runs in every execution, not only after a resume, which is
-what a new bus needs either way:
-
-```java
-setup.ensure(SUBSCRIPTIONS,
-    () -> runtime.restoreSubscriptions(bus));
+return setup.ensure(SUBSCRIPTIONS, () -> runtime.restoreSubscriptions(bus))
+    .thenCompose(ignored -> bus.next());
 ```
 
 However, there are three distinct concerns:
@@ -1737,8 +1683,8 @@ However, there are three distinct concerns:
 Dependency injection:
     Obtain the external service
 
-Runtime restoration:
-    Re-establish the subscription
+Runtime setup:
+    Establish the subscription for this execution
 
 Logical recovery:
     Continue from the last processed update
@@ -1813,6 +1759,7 @@ Several recent changes deserve special attention when upgrading an existing appl
 
 | Change | Potential compatibility impact |
 |---|---|
+| `@Resumed ResumedPrm` replaced by `@RuntimeStateSetup RuntimeStateSetupPrm` | Migrate `restore()` to `ensure()` and move synchronous setup inside it instead of calling `reset()`. Use `wasResumed()` for origin and `isDone(key)` for readiness; neither alone replaces the old mutable flag. |
 | EventProfiles no longer inherited | Derived Flows may stop receiving previously inherited behavior |
 | `@DisableDefaultEventProfiles` semantics | Existing configuration may require migration |
 | Explicit DI profile attachment | Child Flows may require repeated declarations |
@@ -1924,7 +1871,9 @@ These would be my highest-priority additions.
 | Custom FlowId starts a child Flow | Supported or rejected at the API boundary |
 | Polymorphic child Flow execution | Parent identity preserved |
 | Resume after every event with DI | Expected dependencies available |
-| Resume after every event with runtime restoration | Restoration happens before dependent work (now `@RuntimeStateSetup`: covered for fresh starts and resumes by `RuntimeStateSetupTest`) |
+| Extend `RuntimeStateSetupTest` beyond its selected resume boundaries | At every applicable entry point, dependent work waits for setup even when earlier Steps were skipped |
+| Cancel one caller's `ensure()` future during shared setup | Other callers still observe completion and the supplier runs only once |
+| Fail subscription setup after connection setup succeeds | Retry subscribes again without reconnecting |
 
 A particularly useful deterministic test for RES-01 would use a blocking DI getter:
 
@@ -2069,7 +2018,7 @@ I would treat the first three as one cohesive change.
 | Priority | Work | Estimated complexity |
 |---|---|---|
 | 1 | Improve Resume + DI examples | Low |
-| 2 | Document shared runtime restoration requirements | Low |
+| 2 | Cover keyed setup cancellation and partial retries (section 9.3) | Low |
 | 3 | Reduce unnecessary profile re-resolution | Low-medium |
 | 4 | Evaluate two-phase runtime injection | Medium |
 | 5 | Establish cross-feature compatibility benchmarks | Medium |
