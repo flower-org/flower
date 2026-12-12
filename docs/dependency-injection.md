@@ -283,7 +283,7 @@ shared clock. Injection completes before `BEFORE_FLOW`, so the Event Function ca
 Prefer DI over an EventProfile state factory (`registerEventProfile(type, factory)`) for shared application
 dependencies: DI works with `registerFlowWithDependencies` and re-injects states supplied in `FlowResume` (which
 bypass the factory). Reserve state factories for custom state construction or extensions that wire private
-runtime objects without exposing a DI profile (such as `PersistentFlower`). If both are used, injection runs
+runtime objects without exposing a DI profile. If both are used, injection runs
 after the factory returns, subject to the same preset policy; `newEventProfileState(type)` only constructs the
 state and doesn't inject it.
 
