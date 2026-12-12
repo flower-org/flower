@@ -1,9 +1,13 @@
 package com.flower.engine.runner;
 
 import com.flower.anno.event.EventType;
+import com.flower.conf.FlowId;
 import com.flower.conf.FlowResume;
+import com.flower.conf.UnattachedEventProfileStates;
 import com.flower.engine.runner.step.StepCallContext;
+import java.util.ArrayList;
 import java.util.EnumSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
@@ -16,14 +20,24 @@ final class ResumeValidator {
 
   private ResumeValidator() {}
 
-  static void validate(FlowResume<?> resume, FlowCallContext flowCallContext) {
+  static void validate(
+      FlowResume<?> resume,
+      FlowId flowId,
+      FlowCallContext flowCallContext,
+      UnattachedEventProfileStates unattached) {
     EventType after = resume.afterEvent();
-    String what = String.format("Flow [%s] after %s", flowCallContext.flowName, after);
+    String what = String.format("Flow [%s] FlowId [%s] after %s", flowCallContext.flowName, flowId, after);
 
+    List<Class<?>> unattachedProfiles = new ArrayList<>();
     for (Class<?> eventProfileType : resume.eventProfileStates().keySet()) {
       if (!flowCallContext.eventContexts.containsKey(eventProfileType)) {
-        throw new IllegalArgumentException(
-            String.format("%s: EventProfile [%s] is not attached to the Flow", what, eventProfileType.getName()));
+        switch (unattached) {
+          case FAIL:
+            throw new IllegalArgumentException(unattachedMessage(what, eventProfileType));
+          case WARN:
+            unattachedProfiles.add(eventProfileType);
+            break;
+        }
       }
     }
 
@@ -86,6 +100,16 @@ final class ResumeValidator {
     } else {
       reject(what, resume.flowException() != null, "a flow exception");
     }
+
+    // Unused by createFlow, which only takes the states of attached EventProfiles
+    for (Class<?> eventProfileType : unattachedProfiles) {
+      UnattachedEventProfileStates.LOGGER.warning(
+          unattachedMessage(what, eventProfileType) + "; its given state is dropped");
+    }
+  }
+
+  private static String unattachedMessage(String what, Class<?> eventProfileType) {
+    return String.format("%s: EventProfile [%s] is not attached to the Flow", what, eventProfileType.getName());
   }
 
   private static void reject(String what, boolean present, String data) {

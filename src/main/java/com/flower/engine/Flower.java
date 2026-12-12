@@ -6,6 +6,7 @@ import com.flower.conf.FlowResume;
 import com.flower.conf.FlowResumer;
 import com.flower.conf.FlowerEngine;
 import com.flower.conf.MermaidOptions;
+import com.flower.conf.UnattachedEventProfileStates;
 import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.engine.runner.FlowCallContext;
@@ -59,6 +60,16 @@ public class Flower implements FlowerEngine {
   @Override
   public void setEventExceptionHandler(EventExceptionHandler handler) {
     flowRunner.getEventExceptionReporter().setHandler(handler);
+  }
+
+  @Override
+  public void setUnattachedEventProfileStates(UnattachedEventProfileStates policy) {
+    flowRunner.setUnattachedEventProfileStates(policy);
+  }
+
+  @Override
+  public UnattachedEventProfileStates getUnattachedEventProfileStates() {
+    return flowRunner.getUnattachedEventProfileStates();
   }
 
   @Override

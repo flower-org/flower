@@ -594,6 +594,8 @@ All `EventType`s are supported. Besides the state, each needs exactly the data t
 
 `resume(...)` throws `IllegalArgumentException` if the data doesn't fit the Flow type and the Event: an unknown Step, missing or extra data, a step exception for a Transit Function that doesn't catch exceptions, an EventProfile not attached to the Flow, or a FlowId that is already running. See `FlowResume` for details. "Attached" refers to the Flow's actual class: `resume` passes a child Flow's state (`@FlowType(extendz)`) on to the child's resumer, and since EventProfiles aren't inherited, the given EventProfile states must be among `getEventProfiles(state.getClass())`, not those of the type the resumer was obtained for.
 
+To tolerate states of EventProfiles that aren't attached (e.g. saved before an `@EventProfiles` change), call `flower.setUnattachedEventProfileStates(UnattachedEventProfileStates.WARN)`: `resume` then drops them, logging a warning on `UnattachedEventProfileStates.LOGGER` (java.util.logging, `com.flower.resume`), and resumes the Flow. The default, `FAIL`, throws as above. Either way, `FlowResume.eventProfileState(...)` rejects objects whose class isn't annotated with `@EventProfileContainer`, including subclasses of EventProfiles.
+
 A resumed Flow has its `@Resumed` flag set (see [Flower engine parameters](#flower-engine-parameters)), so its Step and Transit Functions can tell that runtime state has to be restored, and restore it once with `restore(...)`.
 
 ### Uses

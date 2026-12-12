@@ -1,5 +1,6 @@
 package com.flower.conf;
 
+import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventType;
 import java.time.Duration;
 import java.util.Collections;
@@ -175,11 +176,22 @@ public final class FlowResume<T> {
      *
      * <p>The EventProfile must be attached to the Flow's actual class, {@code
      * getEventProfiles(state.getClass())}, not to the type the {@code FlowResumer} was obtained for: {@code resume}
-     * passes a child Flow's state on to the child's resumer, and EventProfiles aren't inherited.
+     * passes a child Flow's state on to the child's resumer, and EventProfiles aren't inherited. Otherwise
+     * {@code resume} fails, or drops the state with a warning, see {@code
+     * FlowerEngine.setUnattachedEventProfileStates}.
+     *
+     * @throws IllegalArgumentException if its class isn't annotated with {@code @EventProfileContainer} (which
+     *     isn't inherited, so a subclass of an EventProfile, e.g. an anonymous one, isn't an EventProfile either)
      */
     public Builder<T> eventProfileState(Object eventProfileState) {
       Objects.requireNonNull(eventProfileState, "eventProfileState");
       Class<?> type = eventProfileState.getClass();
+      if (!type.isAnnotationPresent(EventProfileContainer.class)) {
+        throw new IllegalArgumentException(
+            String.format(
+                "eventProfileState: [%s] isn't an EventProfile (annotated with @EventProfileContainer)",
+                type.getName()));
+      }
       checkNotSet(!eventProfileStates.containsKey(type), "eventProfileState of " + type.getName());
       eventProfileStates.put(type, eventProfileState);
       return this;

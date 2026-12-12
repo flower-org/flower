@@ -207,7 +207,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
     if (flowRunner.getActiveFlow(flowId) != null) {
       throw new IllegalArgumentException("Flow [" + flowId + "] is already running");
     }
-    ResumeValidator.validate(resume, flowCallContext);
+    ResumeValidator.validate(resume, flowId, flowCallContext, flowRunner.getUnattachedEventProfileStates());
 
     EventType after = resume.afterEvent();
     switch (after) {

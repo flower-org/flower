@@ -40,6 +40,7 @@ import com.flower.conf.OutPrm;
 import com.flower.conf.ReturnValueOrException;
 import com.flower.conf.StepInfoPrm;
 import com.flower.conf.Transition;
+import com.flower.conf.UnattachedEventProfileStates;
 import com.flower.engine.Flower;
 import com.flower.engine.FlowerId;
 import java.time.Duration;
@@ -48,10 +49,14 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.TimeUnit;
+import java.util.logging.Handler;
+import java.util.logging.Level;
+import java.util.logging.LogRecord;
 import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 import org.junit.jupiter.api.Test;
@@ -319,6 +324,159 @@ public class ResumeFromEventTest {
               assertThrows(IllegalArgumentException.class, () -> resumer.resume(resume.build()), message);
           assertTrue(e.getMessage().contains(message), message + " / " + e.getMessage());
         });
+  }
+
+  /** Collects what's logged on UnattachedEventProfileStates.LOGGER while it's open. */
+  static final class CapturedLog implements AutoCloseable {
+    final List<LogRecord> records = Collections.synchronizedList(new ArrayList<>());
+    final Handler handler =
+        new Handler() {
+          @Override
+          public void publish(LogRecord record) {
+            records.add(record);
+          }
+
+          @Override
+          public void flush() {}
+
+          @Override
+          public void close() {}
+        };
+
+    CapturedLog() {
+      UnattachedEventProfileStates.LOGGER.addHandler(handler);
+    }
+
+    @Override
+    public void close() {
+      UnattachedEventProfileStates.LOGGER.removeHandler(handler);
+    }
+  }
+
+  static void assertWarnedUnattached(CapturedLog log, Class<?> eventProfile, String flowName, FlowId flowId) {
+    assertEquals(1, log.records.size(), log.records.toString());
+    LogRecord record = log.records.get(0);
+    assertEquals(Level.WARNING, record.getLevel());
+    for (String part :
+        List.of(
+            "Flow [" + flowName + "]",
+            "FlowId [" + flowId + "]",
+            "EventProfile [" + eventProfile.getName() + "] is not attached")) {
+      assertTrue(record.getMessage().contains(part), record.getMessage());
+    }
+  }
+
+  @Test
+  void unattachedEventProfileStatesAreDroppedWithAWarningIfConfigured() throws Exception {
+    Flower flower = flower();
+    assertEquals(UnattachedEventProfileStates.FAIL, flower.getUnattachedEventProfileStates());
+    flower.setUnattachedEventProfileStates(UnattachedEventProfileStates.WARN);
+    assertEquals(UnattachedEventProfileStates.WARN, flower.getUnattachedEventProfileStates());
+    FlowResumer<ResumeTestFlow> resumer = flower.getFlowResumer(ResumeTestFlow.class);
+    ResumeCounter counter = new ResumeCounter();
+    ResumeTestFlow state = new ResumeTestFlow();
+    state.iterations = 1;
+    FlowerId flowId = new FlowerId();
+
+    try (CapturedLog log = new CapturedLog()) {
+      // Rejected for another reason: no warning
+      assertThrows(
+          IllegalArgumentException.class,
+          () ->
+              resumer.resume(
+                  FlowResume.after(EventType.BEFORE_EXEC, state).eventProfileState(new NotAttachedProfile()).build()));
+      assertEquals(List.of(), log.records);
+
+      FlowFuture<ResumeTestFlow> resumed =
+          resumer.resume(
+              FlowResume.after(EventType.AFTER_STEP_ITERATION, state)
+                  .flowId(flowId)
+                  .step("loop")
+                  .nextStep("loop")
+                  .eventProfileState(counter)
+                  .eventProfileState(new NotAttachedProfile())
+                  .build());
+      assertEquals(2, resumed.getFuture().get(10, TimeUnit.SECONDS).iterations);
+      assertWarnedUnattached(log, NotAttachedProfile.class, ResumeTestFlow.class.getName(), flowId);
+    }
+    assertEquals(2, counter.iterationsSeen);
+
+    // Can be changed back at any time
+    flower.setUnattachedEventProfileStates(UnattachedEventProfileStates.FAIL);
+    assertThrows(
+        IllegalArgumentException.class,
+        () ->
+            resumer.resume(
+                FlowResume.after(EventType.AFTER_FLOW, new ResumeTestFlow())
+                    .eventProfileState(new NotAttachedProfile())
+                    .build()));
+  }
+
+  static Flower childFlower() {
+    Flower flower = new Flower();
+    flower.registerFlow(ResumeTestFlow.class, ResumeChildFlow.class);
+    flower.registerEventProfile(ResumeRecorder.class);
+    flower.registerEventProfile(ResumeCounter.class);
+    flower.initialize();
+    return flower;
+  }
+
+  /** EventProfiles aren't inherited: the parent's are not attached to a child Flow, whichever resumer is used. */
+  @Test
+  void parentEventProfileStatesAreNotAttachedToAChildFlow() {
+    Flower flower = childFlower();
+    assertEquals(Set.of(), flower.getEventProfiles(ResumeChildFlow.class));
+
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                flower
+                    .getFlowResumer(ResumeTestFlow.class)
+                    .resume(
+                        FlowResume.<ResumeTestFlow>after(EventType.AFTER_FLOW, new ResumeChildFlow())
+                            .eventProfileState(new ResumeCounter())
+                            .build()));
+    assertTrue(e.getMessage().contains("Flow [" + ResumeChildFlow.class.getName() + "]"), e.getMessage());
+    assertTrue(
+        e.getMessage().contains("EventProfile [" + ResumeCounter.class.getName() + "] is not attached"),
+        e.getMessage());
+  }
+
+  @Test
+  void parentEventProfileStatesAreDroppedForAChildFlowWithAWarningIfConfigured() throws Exception {
+    Flower flower = childFlower();
+    flower.setUnattachedEventProfileStates(UnattachedEventProfileStates.WARN);
+    ResumeCounter counter = new ResumeCounter();
+    FlowerId flowId = new FlowerId();
+
+    try (CapturedLog log = new CapturedLog()) {
+      FlowFuture<ResumeTestFlow> resumed =
+          flower
+              .getFlowResumer(ResumeTestFlow.class)
+              .resume(
+                  FlowResume.<ResumeTestFlow>after(EventType.BEFORE_STEP, new ResumeChildFlow())
+                      .flowId(flowId)
+                      .step("finish")
+                      .eventProfileState(counter)
+                      .build());
+      ResumeTestFlow state = resumed.getFuture().get(10, TimeUnit.SECONDS);
+      assertEquals("child finish", ((ResumeChildFlow) state).childMark);
+      assertWarnedUnattached(log, ResumeCounter.class, ResumeChildFlow.class.getName(), flowId);
+    }
+    assertEquals(0, counter.iterationsSeen);
+  }
+
+  @Test
+  void onlyEventProfilesAreAcceptedAsEventProfileStates() {
+    FlowResume.Builder<ResumeTestFlow> builder = FlowResume.after(EventType.AFTER_FLOW, new ResumeTestFlow());
+    ResumeCounter anonymousSubclass = new ResumeCounter() {};
+    for (Object notAnEventProfile : List.of(new Object(), "state", anonymousSubclass)) {
+      IllegalArgumentException e =
+          assertThrows(IllegalArgumentException.class, () -> builder.eventProfileState(notAnEventProfile));
+      assertTrue(e.getMessage().contains("isn't an EventProfile"), e.getMessage());
+    }
+    builder.eventProfileState(new ResumeCounter());
   }
 
   @Test

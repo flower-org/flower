@@ -20,6 +20,24 @@ public interface FlowerEngine {
   void setEventExceptionHandler(EventExceptionHandler handler);
 
   /**
+   * Sets what {@link FlowResumer#resume} does with given EventProfile states whose EventProfile isn't attached
+   * to the Flow: fail the resume, or drop them with a warning. Defaults to {@link
+   * UnattachedEventProfileStates#FAIL}. Can be changed at any time.
+   *
+   * @param policy policy
+   */
+  void setUnattachedEventProfileStates(UnattachedEventProfileStates policy);
+
+  /**
+   * What {@link FlowResumer#resume} does with given EventProfile states whose EventProfile isn't attached to
+   * the Flow, see {@link #setUnattachedEventProfileStates}. E.g. for a persistence layer, which has to apply
+   * it itself to saved states it can't, or shouldn't, deserialize.
+   *
+   * @return policy
+   */
+  UnattachedEventProfileStates getUnattachedEventProfileStates();
+
+  /**
    * Registers Flow types. Their dependencies (EventProfiles, Global Functions, child Flows, ...) must be
    * registered separately, see {@link #registerFlowWithDependencies}.
    *

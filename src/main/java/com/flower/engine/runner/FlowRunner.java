@@ -6,6 +6,7 @@ import com.flower.conf.FlowExecCallback;
 import com.flower.conf.FlowId;
 import com.flower.conf.FlowResumer;
 import com.flower.conf.InternalFlowExec;
+import com.flower.conf.UnattachedEventProfileStates;
 import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.engine.configuration.FlowTypeRecord;
@@ -22,6 +23,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
@@ -33,6 +35,7 @@ public class FlowRunner implements FlowExecCallback {
 
   private final ScheduledExecutorService scheduler;
   private final EventExceptionReporter eventExceptionReporter = new EventExceptionReporter();
+  private volatile UnattachedEventProfileStates unattachedEventProfileStates = UnattachedEventProfileStates.FAIL;
   private final SchedulerAffineExecutor functionExecutor;
   private final FlowConfigurationRepo flowConfigurationRepo;
   private final FlowCallContextCreator flowCallContextCreator;
@@ -238,6 +241,14 @@ public class FlowRunner implements FlowExecCallback {
 
   public EventExceptionReporter getEventExceptionReporter() {
     return eventExceptionReporter;
+  }
+
+  public UnattachedEventProfileStates getUnattachedEventProfileStates() {
+    return unattachedEventProfileStates;
+  }
+
+  public void setUnattachedEventProfileStates(UnattachedEventProfileStates policy) {
+    this.unattachedEventProfileStates = Objects.requireNonNull(policy, "policy");
   }
 
   public ScheduledExecutorService getScheduler() {
