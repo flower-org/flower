@@ -7,7 +7,19 @@ import java.util.function.Supplier;
  * Engine that runs Flows: registration, initialization, and access to registered Flow types.
  *
  * <p>Implemented by {@code com.flower.engine.Flower}. Extensions (e.g. persistence) can wrap an engine, adding
- * their own checks or behavior, and delegating the rest.
+ * their own behavior, and delegating the rest. They add their own startup checks with {@link
+ * #registerConfigurationValidator}, which run inside {@link #initialize}, before the engine can run Flows.
+ *
+ * <p>Lifecycle: register everything (Flows, EventProfiles, Global Functions, DI profiles, configuration
+ * validators), then call {@link #initialize} once. Structural registration is frozen as soon as {@code
+ * initialize()} is called: later {@code register...} calls throw {@link IllegalStateException}, also while it's in
+ * progress (e.g. from a validator) or after it has failed. {@code initialize()} is one-shot: a failed engine can't
+ * be initialized again; create a new one. Runtime policies ({@code set...}) can be changed at any time.
+ * Registration and {@code initialize()} may be called from different threads: each registration call either
+ * completes before {@code initialize()} starts, or is rejected (before validating its arguments, except null
+ * checks). The guarantee is per call, not per group of calls: an extension registering several things (e.g. a DI
+ * profile, an EventProfile and a validator) must do so before the engine is shared with whatever initializes it.
+ * {@link #newEventProfileState} may be called at any time, from any thread.
  */
 public interface FlowerEngine {
   /**
@@ -209,7 +221,24 @@ public interface FlowerEngine {
    */
   <P> P newEventProfileState(Class<P> eventProfileContainer);
 
-  /** Validates and initializes everything registered. Flows can run only after it. */
+  /**
+   * Registers a validator of the engine's effective configuration, run by {@link #initialize} after the engine's
+   * own validation, and before the engine can run Flows. Validators run in registration order; the first one
+   * that throws fails {@code initialize()}.
+   *
+   * @param validator validator
+   * @throws IllegalStateException if {@link #initialize} has been called, even if it's still in progress or failed
+   */
+  void registerConfigurationValidator(FlowerConfigurationValidator validator);
+
+  /**
+   * Validates and initializes everything registered, then runs the {@link #registerConfigurationValidator
+   * configuration validators}. Flows can run only after it succeeds: until then, and forever if it fails, {@link
+   * #getFlowExec}, {@link #getFlowResumer}, {@link #getFlowTypes} and {@link #getEventProfiles} throw.
+   *
+   * @throws IllegalStateException if called more than once (including from a configuration validator, while it's
+   *     in progress), or if the configuration is invalid
+   */
   void initialize();
 
   /**

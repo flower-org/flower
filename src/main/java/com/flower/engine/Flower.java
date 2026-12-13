@@ -4,6 +4,8 @@ import com.flower.conf.EventExceptionHandler;
 import com.flower.conf.FlowExec;
 import com.flower.conf.FlowResume;
 import com.flower.conf.FlowResumer;
+import com.flower.conf.FlowerConfiguration;
+import com.flower.conf.FlowerConfigurationValidator;
 import com.flower.conf.FlowerEngine;
 import com.flower.conf.MermaidOptions;
 import com.flower.conf.PresetInjectedFields;
@@ -15,9 +17,11 @@ import com.flower.engine.runner.FlowCallContext;
 import com.flower.engine.runner.FlowRunner;
 import com.flower.executor.TaskCheckingExecutor;
 import java.util.ArrayDeque;
+import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Deque;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Supplier;
@@ -38,6 +42,23 @@ public class Flower implements FlowerEngine {
   private final ScheduledExecutorService scheduler;
   private final FlowConfigurationRepo flowConfigurationRepo;
   private final FlowRunner flowRunner;
+  private final List<FlowerConfigurationValidator> configurationValidators = new ArrayList<>();
+
+  /** One-shot lifecycle: structural configuration is accepted only while CONFIGURING. */
+  private enum Lifecycle {
+    CONFIGURING,
+    INITIALIZING,
+    INITIALIZED,
+    FAILED
+  }
+
+  /**
+   * Guards structural registration and the CONFIGURING -> INITIALIZING transition, so a registration either
+   * completes before initialize() starts, or is rejected. Not held while initializing: validators are user code.
+   */
+  private final Object configurationLock = new Object();
+
+  private volatile Lifecycle lifecycle = Lifecycle.CONFIGURING;
 
   /**
    * Creates an engine backed by {@code scheduler}. Enable remove-on-cancel on a custom
@@ -90,13 +111,18 @@ public class Flower implements FlowerEngine {
 
   @Override
   public <P> void registerDependencyInjectionProfile(Class<P> type, P instance, boolean isDefault) {
-    flowConfigurationRepo.registerDependencyInjectionProfile(
-        Objects.requireNonNull(type, "type"), Objects.requireNonNull(instance, "instance"), isDefault);
+    Objects.requireNonNull(type, "type");
+    Objects.requireNonNull(instance, "instance");
+    configure(
+        "DI profiles",
+        () -> flowConfigurationRepo.registerDependencyInjectionProfile(type, instance, isDefault));
   }
 
   @Override
   public void registerDependencyInjectionProfile(Object instance, boolean isDefault) {
     Objects.requireNonNull(instance, "instance");
+    // Fail fast before the reflective scan; configure() re-checks under the lock
+    checkConfiguring("DI profiles", lifecycle);
     Set<Class<?>> profileTypes = new LinkedHashSet<>();
     Deque<Class<?>> toVisit = new ArrayDeque<>();
     Set<Class<?>> visited = new LinkedHashSet<>();
@@ -115,14 +141,20 @@ public class Flower implements FlowerEngine {
                   + "hierarchy, has %s: use registerDependencyInjectionProfile(type, instance)",
               instance.getClass().getName(), profileTypes));
     }
-    flowConfigurationRepo.registerDependencyInjectionProfile(profileTypes.iterator().next(), instance, isDefault);
+    Class<?> type = profileTypes.iterator().next();
+    configure(
+        "DI profiles", () -> flowConfigurationRepo.registerDependencyInjectionProfile(type, instance, isDefault));
   }
 
   @Override
   public void registerFlow(final Class<?>... flowTypes) {
-    for (Class<?> flowType : flowTypes) {
-      flowConfigurationRepo.registerFlowType(flowType);
-    }
+    configure(
+        "Flows",
+        () -> {
+          for (Class<?> flowType : flowTypes) {
+            flowConfigurationRepo.registerFlowType(flowType);
+          }
+        });
   }
 
   /**
@@ -139,9 +171,13 @@ public class Flower implements FlowerEngine {
    */
   @Override
   public void registerFlowWithDependencies(final Class<?>... flowTypes) {
-    for (Class<?> flowType : flowTypes) {
-      flowConfigurationRepo.registerFlowTypeWithDependencies(flowType);
-    }
+    configure(
+        "Flows",
+        () -> {
+          for (Class<?> flowType : flowTypes) {
+            flowConfigurationRepo.registerFlowTypeWithDependencies(flowType);
+          }
+        });
   }
 
   /**
@@ -178,12 +214,16 @@ public class Flower implements FlowerEngine {
   // TODO: Global function containers can't be generic, but global functions CAN be generic
   @Override
   public void registerGlobalFunctions(final Class<?> globalFunctionContainer) {
-    if (globalFunctionContainer.getTypeParameters().length > 0)
-      throw new IllegalStateException(
-          String.format(
-              "Global function container class can't be generic, even though Global Functions can: type [%s]",
-              globalFunctionContainer));
-    flowConfigurationRepo.registerGlobalFunctionContainer(globalFunctionContainer);
+    configure(
+        "Global Functions",
+        () -> {
+          if (globalFunctionContainer.getTypeParameters().length > 0)
+            throw new IllegalStateException(
+                String.format(
+                    "Global function container class can't be generic, even though Global Functions can: type [%s]",
+                    globalFunctionContainer));
+          flowConfigurationRepo.registerGlobalFunctionContainer(globalFunctionContainer);
+        });
   }
 
   // TODO: Event Profile CAN'T be generic, because it's flow-agnostic and can't have different
@@ -191,8 +231,12 @@ public class Flower implements FlowerEngine {
   //  Therefore, Event functions also CAN'T be generic
   @Override
   public void registerEventProfile(final Class<?> eventProfileContainer) {
-    checkNotGeneric(eventProfileContainer);
-    flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer);
+    configure(
+        "EventProfiles",
+        () -> {
+          checkNotGeneric(eventProfileContainer);
+          flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer);
+        });
   }
 
   // TODO: Event Profile CAN'T be generic, because it's flow-agnostic and can't have different
@@ -200,16 +244,24 @@ public class Flower implements FlowerEngine {
   //  Therefore, Event functions also CAN'T be generic
   @Override
   public void registerEventProfile(final Class<?> eventProfileContainer, boolean isDefault) {
-    checkNotGeneric(eventProfileContainer);
-    flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer, isDefault);
+    configure(
+        "EventProfiles",
+        () -> {
+          checkNotGeneric(eventProfileContainer);
+          flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer, isDefault);
+        });
   }
 
   @Override
   public <P> void registerEventProfile(
       final Class<P> eventProfileContainer, boolean isDefault, Supplier<P> stateFactory) {
-    checkNotGeneric(eventProfileContainer);
-    flowConfigurationRepo.registerEventProfileContainer(
-        eventProfileContainer, isDefault, Objects.requireNonNull(stateFactory, "stateFactory"));
+    Objects.requireNonNull(stateFactory, "stateFactory");
+    configure(
+        "EventProfiles",
+        () -> {
+          checkNotGeneric(eventProfileContainer);
+          flowConfigurationRepo.registerEventProfileContainer(eventProfileContainer, isDefault, stateFactory);
+        });
   }
 
   static void checkNotGeneric(Class<?> eventProfileContainer) {
@@ -221,7 +273,11 @@ public class Flower implements FlowerEngine {
 
   @Override
   public <P> P newEventProfileState(Class<P> eventProfileContainer) {
-    EventProfileContainerRecord record = flowConfigurationRepo.getEventProfileContainer(eventProfileContainer);
+    EventProfileContainerRecord record;
+    // Registration may run on another thread; the state factory is user code, so it runs outside the lock
+    synchronized (configurationLock) {
+      record = flowConfigurationRepo.getEventProfileContainer(eventProfileContainer);
+    }
     if (record == null) {
       throw new IllegalStateException(
           String.format("EventProfile [%s] isn't registered", eventProfileContainer.getName()));
@@ -231,13 +287,95 @@ public class Flower implements FlowerEngine {
   }
 
   @Override
+  public void registerConfigurationValidator(FlowerConfigurationValidator validator) {
+    Objects.requireNonNull(validator, "validator");
+    configure("configuration validators", () -> configurationValidators.add(validator));
+  }
+
+  /** Runs a structural registration, if initialize() hasn't been called yet. */
+  private void configure(String what, Runnable registration) {
+    synchronized (configurationLock) {
+      checkConfiguring(what, lifecycle);
+      registration.run();
+    }
+  }
+
+  private static void checkConfiguring(String what, Lifecycle observed) {
+    if (observed != Lifecycle.CONFIGURING) {
+      throw new IllegalStateException(
+          String.format(
+              "Register %s before initialize(): the engine's configuration is frozen once initialize() is called, "
+                  + "and %s",
+              what, describeLifecycle(observed)));
+    }
+  }
+
+  private static String describeLifecycle(Lifecycle observed) {
+    switch (observed) {
+      case CONFIGURING:
+        return "initialize() hasn't been called";
+      case INITIALIZING:
+        return "initialize() is in progress";
+      case INITIALIZED:
+        return "the engine is already initialized";
+      case FAILED:
+        return "initialize() has failed: create a new engine";
+      default:
+        throw new IllegalStateException("Unknown lifecycle state: " + observed);
+    }
+  }
+
+  /**
+   * One-shot: a second call fails, whether the first one succeeded, failed, or is still in progress (e.g. called
+   * again from a configuration validator).
+   */
+  @Override
   public void initialize() {
-    flowConfigurationRepo.initialize();
-    flowRunner.initialize();
+    synchronized (configurationLock) {
+      Lifecycle observed = lifecycle;
+      if (observed != Lifecycle.CONFIGURING) {
+        throw new IllegalStateException("initialize() can be called only once, and " + describeLifecycle(observed));
+      }
+      lifecycle = Lifecycle.INITIALIZING;
+    }
+    try {
+      flowConfigurationRepo.initialize();
+      flowRunner.initialize();
+      FlowerConfiguration configuration =
+          new FlowerConfiguration() {
+            @Override
+            public Set<Class<?>> getFlowTypes() {
+              return flowRunner.getFlowTypes();
+            }
+
+            @Override
+            public Set<Class<?>> getEventProfiles(Class<?> flowType) {
+              return flowRunner.getEventProfiles(flowType);
+            }
+          };
+      for (FlowerConfigurationValidator validator : configurationValidators) {
+        validator.validate(configuration);
+      }
+    } catch (Throwable t) {
+      lifecycle = Lifecycle.FAILED;
+      throw t;
+    } finally {
+      // Startup-only: don't retain what validators capture
+      configurationValidators.clear();
+    }
+    lifecycle = Lifecycle.INITIALIZED;
+  }
+
+  private void checkInitialized() {
+    Lifecycle observed = lifecycle;
+    if (observed != Lifecycle.INITIALIZED) {
+      throw new IllegalStateException("Flower can't run Flows: " + describeLifecycle(observed));
+    }
   }
 
   @Override
   public <T> FlowExec<T> getFlowExec(Class<T> flowType) {
+    checkInitialized();
     return flowRunner.getFlowExec(flowType);
   }
 
@@ -247,16 +385,19 @@ public class Flower implements FlowerEngine {
    */
   @Override
   public <T> FlowResumer<T> getFlowResumer(Class<T> flowType) {
+    checkInitialized();
     return flowRunner.getFlowResumer(flowType);
   }
 
   @Override
   public Set<Class<?>> getFlowTypes() {
+    checkInitialized();
     return flowRunner.getFlowTypes();
   }
 
   @Override
   public Set<Class<?>> getEventProfiles(Class<?> flowType) {
+    checkInitialized();
     return flowRunner.getEventProfiles(flowType);
   }
 

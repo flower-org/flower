@@ -751,6 +751,35 @@ If any registered Flow or EventProfile uses [Dependency Injection](#dependency-i
 DI profile instances (lightweight stubs suffice) before registering the types: registration and `initialize()` 
 validate DI wiring without calling getters.
 
+### Configuration validators
+
+Libraries built on Flower (persistence, auditing, application-specific annotation conventions, mandatory 
+monitoring profiles, ...) can add their own startup checks without Flower knowing about them, by registering a 
+`FlowerConfigurationValidator` before `initialize()`:
+
+     1 |  flower.registerConfigurationValidator(configuration -> {
+     2 |    for (Class<?> flowType : configuration.getFlowTypes()) {
+     3 |      if (!Modifier.isAbstract(flowType.getModifiers())
+     4 |          && !configuration.getEventProfiles(flowType).contains(AuditProfile.class)) {
+     5 |        throw new IllegalStateException("Flow isn't audited: " + flowType.getName());
+     6 |      }
+     7 |    }
+     8 |  });
+     9 |  flower.initialize();
+
+Validators get a read-only `FlowerConfiguration` with the effective, resolved configuration: all registered Flow 
+types (including dependencies) and each Flow's effective EventProfiles. They run inside `initialize()`, in 
+registration order, after Flower's own validation, and before the engine can run Flows: if one throws, 
+`initialize()` fails with its exception, and `getFlowExec`, `getFlowResumer`, `getFlowTypes` and 
+`getEventProfiles` keep throwing `IllegalStateException`, so no Flow can run with a rejected configuration. The 
+same applies when Flower's own validation fails.
+
+`initialize()` is one-shot, and freezes the engine's structure as soon as it's called: registering Flows, 
+EventProfiles, Global Functions, DI profiles or validators afterwards fails, also while it's in progress (e.g. 
+from a validator) or after it has failed, and so does a second `initialize()`. A failed engine can't be fixed; 
+create a new one. Runtime policies (`setEventExceptionHandler`, `setPresetInjectedFields`, ...) can still be 
+changed at any time.
+
 Possible future improvements (not implemented):
 - an annotation processor that performs the same validation at compile time;
 - an annotation processor that generates constants for Step and Transit Function names (similar to JPA metamodel), so that renames break compilation.
