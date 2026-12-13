@@ -450,8 +450,8 @@ Injected dependencies are resources, not state, so they're never saved; a resume
   factory or custom restoration code is preset, subject to `PresetInjectedFields` (with the default, `FAIL`,
   the resumed Flow fails).
 - Register DI instances on every engine that may resume the Flow, before registering its types. A resumed
-  Flow uses that engine's providers, not serialized objects from the original engine. `PersistentFlower`
-  delegates the DI registration and preset-policy APIs to its wrapped engine.
+  Flow uses that engine's providers, not serialized objects from the original engine. Persistence is
+  installed on the engine (`FlowerPersistence.install`), so DI is registered on the engine itself.
 
 These rules also apply to injected EventProfile fields. See the
 [persistence guide](https://github.com/flower-org/flower-persistence/blob/main/docs/persistence.md).

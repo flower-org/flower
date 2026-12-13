@@ -6,9 +6,10 @@ import java.util.function.Supplier;
 /**
  * Engine that runs Flows: registration, initialization, and access to registered Flow types.
  *
- * <p>Implemented by {@code com.flower.engine.Flower}. Extensions (e.g. persistence) can wrap an engine, adding
- * their own behavior, and delegating the rest. They add their own startup checks with {@link
- * #registerConfigurationValidator}, which run inside {@link #initialize}, before the engine can run Flows.
+ * <p>Implemented by {@code com.flower.engine.Flower}. Extensions (e.g. persistence) install themselves on an
+ * engine with its own API, without wrapping it: they register DI profiles, EventProfiles, and their own startup
+ * checks with {@link #registerConfigurationValidator}, which run inside {@link #initialize}, before the engine can
+ * run Flows.
  *
  * <p>Lifecycle: register everything (Flows, EventProfiles, Global Functions, DI profiles, configuration
  * validators), then call {@link #initialize} once. Structural registration is frozen as soon as {@code
@@ -183,7 +184,7 @@ public interface FlowerEngine {
    * thread-safe, cheap and non-blocking: only wrap dependencies that already exist, no I/O, and no closeable
    * per-Flow resources (if creating a Flow fails, e.g. in another profile's factory, no cleanup Event runs).
    * Dependencies shared by all states (e.g. a store) must be thread-safe, aren't Flow data (never
-   * {@code @Persist} them), and are owned by whoever created them (the engine's user, or a wrapping engine),
+   * {@code @Persist} them), and are owned by whoever created them (the engine's user, or an extension),
    * not by the states.
    *
    * @param eventProfileContainer EventProfile type; can't be generic
