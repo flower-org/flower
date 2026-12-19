@@ -129,6 +129,121 @@ class FlowEventBusTest {
     }
 
     @Test
+    void registeringAFiredUndeliveredFutureAgainQueuesItOnce() {
+        CompletableFuture<String> a = new CompletableFuture<>();
+        bus.register(a);
+        a.complete("a");
+        // Fired and queued, so no longer registered: registering it again must not queue it twice
+        bus.register(a);
+        assertSame(a, bus.next().join());
+        assertFalse(bus.next().isDone());
+    }
+
+    @Test
+    void registeringAFutureOutForDeliveryAgainQueuesItOnce() throws Exception {
+        ExecutorService producers = Executors.newSingleThreadExecutor();
+        try {
+            SuspendedDelivery suspended = new SuspendedDelivery();
+            FlowEventBus suspendedBus = new FlowEventBus(null, suspended.hook);
+            CompletableFuture<String> a = new CompletableFuture<>();
+            suspendedBus.register(a);
+            CompletableFuture<Optional<CompletableFuture<?>>> wait = suspendedBus.next(Duration.ofSeconds(10));
+            Future<?> producer = producers.submit(() -> a.complete("a"));
+            suspended.awaitEntered();
+
+            // The timeout wins while 'a' is out for delivery, and the consumer waits for it again
+            assertTrue(wait.complete(Optional.empty()));
+            suspendedBus.register(a);
+            suspended.releaseAndAwait(producer);
+
+            assertEquals(Optional.of(a), get(suspendedBus.next(Duration.ZERO)));
+            assertEquals(Optional.empty(), get(suspendedBus.next(Duration.ZERO)));
+        } finally {
+            producers.shutdownNow();
+        }
+    }
+
+    /**
+     * A future out for delivery when the timeout wins, then unregistered by the consumer, as it abandons the
+     * operation it timed out on: the failed delivery must not requeue it for a later wait. The consumer unregisters
+     * in its continuation on the wait, which runs before the bus's own callback on it.
+     */
+    @Test
+    void unregisteringAFutureWhoseDeliveryLostToTheTimeoutDropsIt() throws Exception {
+        ExecutorService producers = Executors.newSingleThreadExecutor();
+        try {
+            SuspendedDelivery suspended = new SuspendedDelivery();
+            FlowEventBus suspendedBus = new FlowEventBus(null, suspended.hook);
+            CompletableFuture<String> operation = new CompletableFuture<>();
+            suspendedBus.register(operation);
+            CompletableFuture<Optional<CompletableFuture<?>>> wait = suspendedBus.next(Duration.ofSeconds(10));
+            Future<?> producer = producers.submit(() -> operation.complete("late"));
+            suspended.awaitEntered();
+
+            AtomicBoolean unregistered = new AtomicBoolean();
+            CompletableFuture<?> continuation =
+                wait.thenRun(() -> unregistered.set(suspendedBus.unregister(operation)));
+            assertTrue(wait.complete(Optional.empty()));
+            assertTrue(continuation.isDone());
+            assertTrue(unregistered.get(), "the future out for delivery wasn't found");
+            suspended.releaseAndAwait(producer);
+
+            assertEquals(Optional.empty(), get(suspendedBus.next(Duration.ZERO)));
+        } finally {
+            producers.shutdownNow();
+        }
+    }
+
+    /** The same, when the consumer cancelled its wait instead. */
+    @Test
+    void unregisteringAFutureWhoseDeliveryLostToCancellationDropsIt() throws Exception {
+        ExecutorService producers = Executors.newSingleThreadExecutor();
+        try {
+            SuspendedDelivery suspended = new SuspendedDelivery();
+            FlowEventBus suspendedBus = new FlowEventBus(null, suspended.hook);
+            CompletableFuture<String> operation = new CompletableFuture<>();
+            suspendedBus.register(operation);
+            CompletableFuture<CompletableFuture<?>> wait = suspendedBus.next();
+            Future<?> producer = producers.submit(() -> operation.complete("late"));
+            suspended.awaitEntered();
+
+            AtomicBoolean unregistered = new AtomicBoolean();
+            CompletableFuture<?> continuation =
+                wait.whenComplete((fired, error) -> unregistered.set(suspendedBus.unregister(operation)));
+            assertTrue(wait.cancel(false));
+            assertTrue(continuation.isDone());
+            assertTrue(unregistered.get(), "the future out for delivery wasn't found");
+            suspended.releaseAndAwait(producer);
+
+            assertEquals(Optional.empty(), get(suspendedBus.next(Duration.ZERO)));
+        } finally {
+            producers.shutdownNow();
+        }
+    }
+
+    /** Unregistering after a delivery that won changes nothing: the future was delivered, once. */
+    @Test
+    void unregisteringAfterADeliveryThatWonFindsNothing() throws Exception {
+        ExecutorService producers = Executors.newSingleThreadExecutor();
+        try {
+            SuspendedDelivery suspended = new SuspendedDelivery();
+            FlowEventBus suspendedBus = new FlowEventBus(null, suspended.hook);
+            CompletableFuture<String> operation = new CompletableFuture<>();
+            suspendedBus.register(operation);
+            CompletableFuture<Optional<CompletableFuture<?>>> wait = suspendedBus.next(Duration.ofSeconds(10));
+            Future<?> producer = producers.submit(() -> operation.complete("in time"));
+            suspended.awaitEntered();
+            suspended.releaseAndAwait(producer);
+
+            assertEquals(Optional.of(operation), get(wait));
+            assertFalse(suspendedBus.unregister(operation));
+            assertEquals(Optional.empty(), get(suspendedBus.next(Duration.ZERO)));
+        } finally {
+            producers.shutdownNow();
+        }
+    }
+
+    @Test
     void onlyOnePendingNextAtATime() {
         CompletableFuture<CompletableFuture<?>> pending = bus.next();
         assertThrows(IllegalStateException.class, bus::next);

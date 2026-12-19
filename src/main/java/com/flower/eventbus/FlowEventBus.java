@@ -80,13 +80,17 @@ public final class FlowEventBus {
 
     /**
      * Watches {@code future}; it is delivered by {@link #next()} once it fires (immediately if it's
-     * already done). Registering an already registered future has no effect.
+     * already done). Registering a future that is already registered, or fired and not yet delivered, has no
+     * effect: it is delivered once.
      */
     public void register(CompletableFuture<?> future) {
         Objects.requireNonNull(future);
         lock.lock();
         try {
-            if (!registered.add(future)) {
+            // A future out for delivery to a waiter that has finished meanwhile is back in fired after this
+            settlePendingLocked();
+            boolean outForDelivery = pending != null && pending.inFlight == future;
+            if (outForDelivery || fired.contains(future) || !registered.add(future)) {
                 return;
             }
         } finally {
@@ -100,14 +104,18 @@ public final class FlowEventBus {
      * Stops watching {@code future}, also dropping it if it fired but wasn't delivered yet. Returns
      * whether it was registered or awaiting delivery.
      *
-     * <p>{@code false} also covers a future that is being delivered right now (taken off the queue, with
-     * the pending result not yet completed); it may still be delivered. In the rare case where that delivery
-     * fails because the consumer cancelled the pending result concurrently, the future is requeued
-     * despite this call and delivered by a later {@code next()}.
+     * <p>Once the pending result has completed, e.g. by its timeout or cancellation, nothing unregistered
+     * after that is delivered: not even a future that was being delivered to it, whose delivery failed, or is
+     * about to. Only while the pending result is still incomplete may a future being delivered right now
+     * (taken off the queue) still reach it; this then returns {@code false}. A single consumer, unregistering
+     * in its continuation of a completed result, never sees that.
      */
     public boolean unregister(CompletableFuture<?> future) {
         lock.lock();
         try {
+            // A future out for delivery to a waiter that has finished meanwhile goes back to fired, so it's
+            // found there, rather than requeued after this call by the failed delivery
+            settlePendingLocked();
             boolean wasRegistered = registered.remove(future);
             boolean wasFired = fired.remove(future);
             return wasRegistered || wasFired;
@@ -264,8 +272,9 @@ public final class FlowEventBus {
     /**
      * If a result is pending and something has fired, hands the earliest fired future to it. Completes
      * outside the lock; if the consumer cancelled or timed out the result meanwhile, the future goes back
-     * to the front of the queue before any subsequent {@code next()} can overtake it. Doesn't check for an
-     * {@link #unregister} that raced with the failed delivery (see its Javadoc).
+     * to the front of the queue before any subsequent {@code next()} can overtake it, unless something settled
+     * the finished waiter first: {@link #settlePendingLocked} has then requeued it already, where
+     * {@link #unregister} finds it.
      */
     private void dispatch() {
         while (true) {
