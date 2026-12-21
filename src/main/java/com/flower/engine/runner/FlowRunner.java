@@ -1,5 +1,6 @@
 package com.flower.engine.runner;
 
+import com.flower.utilities.FuturesTool;
 import com.flower.conf.FactoryOfFlowTypeFactories;
 import com.flower.conf.FlowExec;
 import com.flower.conf.FlowExecCallback;
@@ -208,15 +209,25 @@ public class FlowRunner implements FlowExecCallback {
     return flowExec;
   }
 
+  /** Whether a Flow with this FlowId is running. */
+  public boolean isActive(FlowId flowId) {
+    return activeFlows.containsKey(flowId);
+  }
+
+  // The engine's own future: never handed out, see getFlowFuture
   @Nullable
-  public CompletableFuture<Object> getActiveFlow(FlowId flowId) {
+  private CompletableFuture<Object> getActiveFlow(FlowId flowId) {
     return activeFlows.get(flowId);
   }
 
   @Nullable
   public CompletableFuture<Object> getFlowFuture(FlowId flowId) {
     CompletableFuture<Object> flowFuture = getActiveFlow(flowId);
-    return flowFuture != null ? flowFuture : flowsCache.getIfPresent(flowId);
+    if (flowFuture == null) {
+      flowFuture = flowsCache.getIfPresent(flowId);
+    }
+    // A copy, as FlowFuture.getFuture() gives: the engine's own future stays private
+    return flowFuture != null ? FuturesTool.copyOf(flowFuture) : null;
   }
 
   @Override

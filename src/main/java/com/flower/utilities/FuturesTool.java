@@ -40,6 +40,25 @@ public class FuturesTool {
     }
   }
 
+  /**
+   * A new future completed the way {@code future} is, with the same value or the same exception (not wrapped in
+   * another {@link java.util.concurrent.CompletionException}). Cancelling or completing the copy affects only the
+   * copy: for handing out a future whose completion others mustn't control.
+   */
+  public static <T> CompletableFuture<T> copyOf(CompletableFuture<T> future) {
+    CompletableFuture<T> copy = new CompletableFuture<>();
+    // The callback completes the copy; its own returned stage has nothing to report
+    CompletableFuture<T> unused = future.whenComplete(
+        (value, error) -> {
+          if (error != null) {
+            copy.completeExceptionally(error);
+          } else {
+            copy.complete(value);
+          }
+        });
+    return copy;
+  }
+
   /** Executor that runs tasks immediately in the calling thread. */
   public static Executor directExecutor() {
     return DirectExecutor.INSTANCE;
