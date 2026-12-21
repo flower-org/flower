@@ -10,7 +10,7 @@ import java.lang.annotation.Target;
  * Event.
  *
  * <p>Parameter type must be the Flow's type or one of its supertypes, generic arguments included, e.g.
- * {@code Object} in an EventProfile shared by several Flow types; checked at {@code initialize()}. An
+ * {@code Object} in an EventProfile shared by several FlowTypes; checked at {@code initialize()}. An
  * {@code @EventCall} may declare the Global Function's type or a narrower one, not a wider one.
  *
  * <p>FINALIZER only, because that's the only place where all other blocking Event Functions of the Event are

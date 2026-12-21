@@ -22,7 +22,7 @@ import org.apache.commons.lang3.reflect.TypeUtils;
  * <p>The supertype of "from" matching "to"'s raw type is found by walking the hierarchy one hop at a time,
  * substituting the type arguments of each parameterized hop into its direct supertype. Type
  * arguments are then compared with {@link TypeComparator#isTypeAssignable1}: covariantly (Flower's rule, unlike
- * Java's invariance), and with Flow type variables resolved by the comparison context.
+ * Java's invariance), and with a FlowType's type variables resolved by the comparison context.
  */
 public class ParameterizedTypeComparator {
   /**

@@ -66,7 +66,7 @@ public class FlowDependenciesTest {
           } catch (Exception e) {
             throw new AssertionError(e);
           }
-          // Child Flows are registered too
+          // The FlowTypes of child Flows are registered too
           flower.getFlowExec(FD_Child.class);
           flower.getFlowExec(FD_RepoFlow.class);
         });

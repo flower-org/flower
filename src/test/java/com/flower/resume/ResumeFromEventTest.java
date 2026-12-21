@@ -422,7 +422,9 @@ public class ResumeFromEventTest {
     return flower;
   }
 
-  /** EventProfiles aren't inherited: the parent's are not attached to a child Flow, whichever resumer is used. */
+  /**
+   * EventProfiles aren't inherited: the FlowSuperType's are not attached to a FlowSubType, whichever resumer is used.
+   */
   @Test
   void parentEventProfileStatesAreNotAttachedToAChildFlow() {
     Flower flower = childFlower();

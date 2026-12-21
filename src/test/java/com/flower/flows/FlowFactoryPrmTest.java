@@ -47,7 +47,7 @@ public class FlowFactoryPrmTest {
 
     IllegalStateException e = assertThrows(IllegalStateException.class, flower::initialize);
     Assertions.assertTrue(
-        e.getMessage().contains("Registered FlowExec not found for Flow class [class com.flower.flows.F_ParentFlow]"));
+        e.getMessage().contains("Registered FlowExec not found for FlowType [class com.flower.flows.F_ParentFlow]"));
   }
 
   @Test
@@ -58,7 +58,7 @@ public class FlowFactoryPrmTest {
 
     IllegalStateException e = assertThrows(IllegalStateException.class, flower::initialize);
     Assertions.assertTrue(
-        e.getMessage().contains("Registered FlowExec not found for Flow class [class com.flower.flows.F_ParentFlow]"));
+        e.getMessage().contains("Registered FlowExec not found for FlowType [class com.flower.flows.F_ParentFlow]"));
   }
 
   @Test

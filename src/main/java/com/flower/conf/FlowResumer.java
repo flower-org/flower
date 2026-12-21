@@ -6,7 +6,7 @@ package com.flower.conf;
  *
  * <p>Obtained with {@code Flower.getFlowResumer(Class)}.
  *
- * @param <T> Flow type
+ * @param <T> FlowType
  */
 public interface FlowResumer<T> {
   /**
@@ -20,7 +20,7 @@ public interface FlowResumer<T> {
    *
    * @param resume where to start, and the Flow's state there
    * @return Flow instance in a final state
-   * @throws IllegalArgumentException if {@code resume} doesn't fit the Flow type, e.g. names an unknown Step,
+   * @throws IllegalArgumentException if {@code resume} doesn't fit the FlowType, e.g. names an unknown Step,
    *     lacks data its start Event needs, or has data it doesn't allow
    */
   FlowFuture<T> resume(FlowResume<T> resume);

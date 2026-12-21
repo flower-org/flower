@@ -66,7 +66,7 @@ public class FlowTypeRecord extends ContainerRecord {
 
   /**
    * INJECTED State fields (also inherited ones) bound to DI getters, by {@code @State} name; resolved at
-   * registration, and again when a DI profile is registered. Empty for an abstract Flow.
+   * registration, and again when a DI profile is registered. Empty for an abstract FlowType.
    */
   public Map<String, InjectionBinding> injectionBindings = Map.of();
 
@@ -242,7 +242,7 @@ public class FlowTypeRecord extends ContainerRecord {
     if (!flowType.getSuperclass().equals(parent.flowType))
       throw new IllegalStateException(
           String.format(
-              "ParentFlow must be an immediate superclass of a Flow. Flow: %s; ParentFlow: %s.",
+              "FlowSuperType must be an immediate superclass of its FlowSubType. FlowSubType: %s; FlowSuperType: %s.",
               flowTypeName, parentFlowType));
 
     genericParameters.mergeWithParentGenericParametersRecord(parent.genericParameters);
@@ -312,7 +312,7 @@ public class FlowTypeRecord extends ContainerRecord {
         stepAndTransitCalls.put(stepAndTransitCall.getKey(), stepAndTransitCall.getValue());
     }
 
-    // EventProfiles (@EventProfiles, @DisableDefaultEventProfiles) are not inherited: a child Flow declares its own.
+    // EventProfiles (@EventProfiles, @DisableDefaultEventProfiles) are not inherited: a FlowSubType declares its own.
   }
 
   void validateEventProfileAnnotations() {
@@ -320,8 +320,8 @@ public class FlowTypeRecord extends ContainerRecord {
         && (eventProfilesAnno != null || disableDefaultEventProfilesAnno != null)) {
       throw new IllegalStateException(
           String.format(
-              "Abstract Flow can't have @EventProfiles or @DisableDefaultEventProfiles: it never runs, and child "
-                  + "Flows don't inherit them; declare them on the concrete Flows. Flow: [%s]",
+              "Abstract FlowType can't have @EventProfiles or @DisableDefaultEventProfiles: it never runs, and "
+                  + "FlowSubTypes don't inherit them; declare them on the concrete FlowTypes. FlowType: [%s]",
               flowTypeName));
     }
     if (disableDefaultEventProfilesAnno != null
@@ -360,9 +360,8 @@ public class FlowTypeRecord extends ContainerRecord {
       if (parent != null) {
         firstStepName = parent.firstStepName;
       } else {
-        //TODO: what's this?
-        throw new IllegalStateException(
-            "Root level flow (parent in inheritance) must have firstStep defined");
+        // A FlowSubType inherits its FlowSuperType's firstStep; any other FlowType must declare one
+        throw new IllegalStateException("A FlowType that isn't a FlowSubType must have firstStep defined");
       }
     }
 

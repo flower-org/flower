@@ -16,10 +16,10 @@ public @interface FlowType {
   String name() default "";
 
   /**
-   * Type of a super-flow that the current flow extends. This Flow inheritance should be accompanied
-   * by java class inheritance.
+   * This FlowType's FlowSuperType: the FlowType it extends, making it a FlowSubType. It must also extend that class in
+   * Java.
    *
-   * @return Super-Flow type
+   * @return the FlowSuperType
    */
   Class<?> extendz() default void.class;
 
@@ -38,8 +38,8 @@ public @interface FlowType {
   /**
    * When {@code true}, {@code Flower.initialize()} verifies that this Flow is a DAG: reachable Step
    * transitions contain no cycles, every reachable child Flow invoked via {@code @FlowFactory}
-   * (including registered sub-flows) is provably acyclic, and the Flow call graph contains no
-   * cycles. Inherited by sub-flows ({@link #extendz()}).
+   * (including registered FlowSubTypes) is provably acyclic, and the Flow call graph contains no
+   * cycles. Inherited by FlowSubTypes ({@link #extendz()}).
    *
    * @return whether this Flow must be acyclic
    */

@@ -40,7 +40,7 @@ import javax.annotation.Nullable;
  * <p>The Transition is set with {@link Builder#nextStep} or {@link Builder#terminal}; its delay is the
  * remaining delay. EventProfile states not given get fresh instances, as in a normal run.
  *
- * @param <T> Flow type
+ * @param <T> FlowType
  */
 public final class FlowResume<T> {
   private final EventType afterEvent;
@@ -76,7 +76,7 @@ public final class FlowResume<T> {
    *
    * @param afterEvent the Event the Flow starts after
    * @param state the Flow's state at that point
-   * @param <T> Flow type
+   * @param <T> FlowType
    * @return builder
    */
   public static <T> Builder<T> after(EventType afterEvent, T state) {
@@ -176,7 +176,7 @@ public final class FlowResume<T> {
      *
      * <p>The EventProfile must be attached to the Flow's actual class, {@code
      * getEventProfiles(state.getClass())}, not to the type the {@code FlowResumer} was obtained for: {@code resume}
-     * passes a child Flow's state on to the child's resumer, and EventProfiles aren't inherited. Otherwise
+     * passes a FlowSubType's state on to the FlowSubType's resumer, and EventProfiles aren't inherited. Otherwise
      * {@code resume} fails, or drops the state with a warning, see {@code
      * FlowerEngine.setUnattachedEventProfileStates}.
      *

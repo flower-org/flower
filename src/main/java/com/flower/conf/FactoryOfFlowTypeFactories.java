@@ -114,7 +114,7 @@ public class FactoryOfFlowTypeFactories<T> implements FlowRepoPrm<T> {
     }
     throw new IllegalStateException(
         String.format(
-            "Non-dynamic @FlowFactory parameter must specify a concrete Flow class, got [%s]. Flow: [%s] Function/Call: [%s] Parameter: [%s]",
+            "Non-dynamic @FlowFactory parameter must specify a concrete FlowType, got [%s]. FlowType: [%s] Function/Call: [%s] Parameter: [%s]",
             type.getTypeName(), parentFlowName, functionName, functionParameterName));
   }
 

@@ -59,7 +59,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
   final FlowCallContext flowCallContext;
   final FlowExecCallback flowExecCallback;
   final ScheduledExecutorService scheduler;
-  /** EventProfiles attached to this Flow type, after defaults and @DisableDefaultEventProfiles. */
+  /** EventProfiles attached to this FlowType, after defaults and @DisableDefaultEventProfiles. */
   final Set<Class<?>> eventProfiles;
 
   public FlowExecImpl(

@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 
-/** Checks that a {@link FlowResume} fits its Flow type: has exactly the data its start Event needs. */
+/** Checks that a {@link FlowResume} fits its FlowType: has exactly the data its start Event needs. */
 final class ResumeValidator {
   private static final Set<EventType> WITHOUT_STEP =
       EnumSet.of(EventType.BEFORE_FLOW, EventType.AFTER_FLOW, EventType.FLOW_EXCEPTION);

@@ -234,7 +234,7 @@ refer to, and nothing makes a read atomic against that. So data read this way mu
 async write), take your copy (e.g. serialize) before returning it, i.e. before the Flow moves on.
 They're the live objects, not copies, and read-only by contract: Event Functions must not change them.
 `@FlowState`'s type must be the Flow's type or one of its supertypes, e.g. `Object` in a profile shared by
-several Flow types, and `@EventProfileStates`'s must be able to hold a `Map<Class<?>, Object>` (e.g.
+several FlowTypes, and `@EventProfileStates`'s must be able to hold a `Map<Class<?>, Object>` (e.g.
 `Map<?, ?>`); generic arguments are checked too. An `@EventCall` may declare the Global Function's
 `@FlowState` type or a narrower one, not a wider one.
 

@@ -28,7 +28,7 @@ import java.util.Set;
 import javax.annotation.Nullable;
 
 /**
- * Checks whether a registered Flow class can type-safely be passed as an argument to a non-dynamic
+ * Checks whether a registered FlowType can type-safely be passed as an argument to a non-dynamic
  * {@code @FlowFactory} parameter {@code FlowFactoryPrm<T>}, accounting for generic type arguments,
  * wildcards, type-variable bounds, and generic Flow inheritance.
  */
@@ -871,7 +871,7 @@ final class GenericSubtypeMatcher {
 
   /**
    * Applies JLS §5.1.10 capture conversion to top-level wildcard type arguments of a specialized
-   * caller Flow type so downstream step parameter types see concrete capture variables rather than
+   * caller FlowType so downstream step parameter types see concrete capture variables rather than
    * raw wildcards inside nested invariant type arguments.
    */
   private static Type[] captureWildcardArguments(

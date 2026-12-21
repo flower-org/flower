@@ -117,7 +117,7 @@ public class FlowRunner implements FlowExecCallback {
     // 3. Get  default event profile names
     final List<Class<?>> defaultEventProfiles = flowConfigurationRepo.getDefaultEventProfiles();
 
-    // 4. Create FlowCallContext for flow types
+    // 4. Create FlowCallContext for FlowTypes
     flowTypeFactoriesList = new ArrayList<>();
     flowExecByClass = new HashMap<>();
     flowExecByName = new HashMap<>();
@@ -166,24 +166,24 @@ public class FlowRunner implements FlowExecCallback {
     InternalFlowExec<T> flowExec = flowExecByClass.get(flowStateClass);
     if (flowExec == null)
       throw new IllegalStateException(
-          String.format("Registered FlowExec not found for Flow class [%s].", flowStateClass));
+          String.format("Registered FlowExec not found for FlowType [%s].", flowStateClass));
 
     return flowExec;
   }
 
-  /** Returns the FlowResumer of a registered Flow type; throws IllegalStateException if it isn't registered. */
+  /** Returns the FlowResumer of a registered FlowType; throws IllegalStateException if it isn't registered. */
   @SuppressWarnings("unchecked")
   public <T> FlowResumer<T> getFlowResumer(Class<T> flowStateClass) {
     // All registered FlowExecs are FlowExecImpl, see createExec
     return (FlowResumer<T>) getInternalFlowExec(flowStateClass);
   }
 
-  /** EventProfiles attached to a registered Flow type; throws IllegalStateException if it isn't registered. */
+  /** EventProfiles attached to a registered FlowType; throws IllegalStateException if it isn't registered. */
   public Set<Class<?>> getEventProfiles(Class<?> flowStateClass) {
     return getInternalFlowExec(flowStateClass).getEventProfiles();
   }
 
-  /** All registered Flow types, including those registered as dependencies; throws if not initialized. */
+  /** All registered FlowTypes, including those registered as dependencies; throws if not initialized. */
   public Set<Class<?>> getFlowTypes() {
     if (flowExecByClass == null)
       throw new IllegalStateException(

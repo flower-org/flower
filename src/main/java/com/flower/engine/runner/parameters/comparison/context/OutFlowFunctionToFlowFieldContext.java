@@ -24,7 +24,7 @@ public class OutFlowFunctionToFlowFieldContext implements GenericComparisonConte
     this.fromFunctionFlowType = fromFunctionFlowType;
   }
 
-  /** get current flow's parameter record for field for field's flow type */
+  /** The current Flow's parameter record for the field's FlowType. */
   Type getTopLevelFieldType(String flowFieldName) {
     return Preconditions.checkNotNull(
         toFlowRecord.getCorrespondingType(toFlowFieldFlowType, flowFieldName));

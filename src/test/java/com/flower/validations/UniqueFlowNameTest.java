@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 public class UniqueFlowNameTest {
   /*
       +Flow name globally unique;
-      +Flow Type must be annotated with @FlowType;
+      +FlowType must be annotated with @FlowType;
       +FirstStep must be assigned, and there must be only one FirstStep;
       +Flow State Fields unique names.
   */

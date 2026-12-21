@@ -8,7 +8,7 @@ repositories, clocks, ...) without passing them through Flow constructors or per
 
 DI profiles look like EventProfiles, with one key difference: an EventProfile is a *class* whose state is
 created fresh for every Flow, while a DI profile is a single *instance*, registered with the engine and shared
-by all Flows. A Flow declares the profile *type* it needs (often an interface); the engine is given the
+by all Flows. A FlowType declares the profile *type* it needs (often an interface); the engine is given the
 instance. So production code registers a real implementation and tests register a mock, with no change to the
 Flow.
 
@@ -72,7 +72,7 @@ public class DependencyInjectionExample {
 }
 ```
 
-The order matters: register DI instances, register the Flows and EventProfiles using them, then initialize
+The order matters: register DI instances, register the FlowTypes and EventProfiles using them, then initialize
 the engine. Registration checks the wiring without calling getters; getters run when a Flow is started or
 resumed. `new TimestampFlow()` alone doesn't inject anything.
 
@@ -170,8 +170,8 @@ Names match the logical `@State` name, not necessarily the Java field name. For 
 
 A Function reads that field with `@In(from = "serviceClock") Clock clock`. Without an explicit `@State(name)`,
 the Java field name is used. Two fields in the same class can't share a State name; if either is injected,
-the duplicate is rejected at registration. A child's State name shadows its parent's, as for ordinary Flow
-state.
+the duplicate is rejected at registration. A FlowSubType's State name shadows its FlowSuperType's, as for ordinary
+Flow state.
 
 ## Registration
 
@@ -205,8 +205,8 @@ Named like `registerEventProfile` and the other `register` methods of `FlowerEng
   and `@EventProfiles` type it discovers — so register all DI profiles used anywhere in that graph first.
 - Register all DI profiles before calling `initialize()`. DI registration is frozen when initialization
   starts; there is no profile replacement or hot-rebinding API.
-- An abstract Flow's `INJECTED` fields are bound for each concrete child, but their declarations (not `static`,
-  `final`, primitive or `@Nullable`) are checked when the abstract Flow is registered.
+- An abstract FlowType's `INJECTED` fields are bound for each concrete FlowSubType, but their declarations (not
+  `static`, `final`, primitive or `@Nullable`) are checked when the abstract FlowType is registered.
 
 ## Which DI profiles apply
 
@@ -217,11 +217,12 @@ The same rules as EventProfiles:
   that isn't a `@DependencyInjectionProfile`, listing a profile in both annotations, or setting both or
   neither of `value` and `all`, is a registration error.
 - `@Inject` and `@DisableDefaultDependencyInjection` are not inherited, the same as `@EventProfiles` /
-  `@DisableDefaultEventProfiles`: a child Flow (`@FlowType(extendz)`) gets only the defaults and what it declares
-  itself. A child inherits its parent's `INJECTED` fields and must provide them through its own attachments:
-  repeat the parent's `@Inject`, attach another suitable profile, or use engine defaults. If any inherited
-  field has no provider, registration fails. An abstract Flow, which never runs, can't have either annotation,
-  and gets no DI profiles, not even defaults; its `INJECTED` fields are resolved for each concrete child.
+  `@DisableDefaultEventProfiles`: a FlowSubType (`@FlowType(extendz)`) gets only the defaults and what it
+  declares itself. It inherits its FlowSuperType's `INJECTED` fields and must provide them through its own
+  attachments: repeat the FlowSuperType's `@Inject`, attach another suitable profile, or use engine defaults. If
+  any inherited field has no provider, registration fails. An abstract FlowType, which never runs, can't have either
+  annotation, and gets no DI profiles, not even defaults; its `INJECTED` fields are resolved for each concrete
+  FlowSubType.
 - An EventProfile is resolved independently: it sees its own `@Inject` plus the defaults, **not** the DI
   profiles of the Flow it is attached to.
 
@@ -237,14 +238,15 @@ flower.registerDependencyInjectionProfile(ClockDeps.class, () -> clock, true);
 
 `TimestampFlow` then no longer needs `@Inject(ClockDeps.class)`: its `clock` field is filled from the default.
 
-- **Scope.** Defaults are per engine. They're attached to every concrete Flow and every EventProfile, each
-  configured separately: disabling a default on a Flow doesn't disable it for its EventProfiles. Abstract Flows
-  get no DI profiles, not even defaults (their `INJECTED` fields are bound for each concrete child). A child Flow
-  gets the defaults like any Flow, so a default can provide the `INJECTED` fields it inherits.
+- **Scope.** Defaults are per engine. They're attached to every concrete FlowType and every EventProfile, each
+  configured separately: disabling a default on a FlowType doesn't disable it for its EventProfiles. Abstract
+  FlowTypes get no DI profiles, not even defaults (their `INJECTED` fields are bound for each concrete
+  FlowSubType). A FlowSubType gets the defaults like any FlowType, so a default can provide the `INJECTED` fields
+  it inherits.
 - **Opting out.** `@DisableDefaultDependencyInjection(ClockDeps.class)` detaches the listed defaults from a
   type; `@DisableDefaultDependencyInjection(all = true)` detaches all of them, including ones registered later.
   The type's own `@Inject` still applies. Like `@Inject`, the annotation isn't inherited and isn't allowed on
-  abstract Flows. Listing a profile that isn't a default of the engine has no effect; listing a class that isn't
+  abstract FlowTypes. Listing a profile that isn't a default of the engine has no effect; listing a class that isn't
   a `@DependencyInjectionProfile`, listing a profile also in the type's `@Inject`, or setting both or neither of
   `value` and `all`, is a registration error.
 - **`@Inject` of a default** is allowed and attaches it once. It keeps the type working if the profile stops
@@ -289,7 +291,7 @@ state and doesn't inject it.
 
 ## Resolution (at registration)
 
-For every `INJECTED` field of a Flow or EventProfile type (including a Flow's inherited ones), by State field
+For every `INJECTED` field of a FlowType or EventProfile type (including a FlowType's inherited ones), by State field
 name:
 
 | Situation | Result |
@@ -299,7 +301,7 @@ name:
 | Several attached profiles provide it | Registration error naming the profiles. |
 | Getter return type not assignable to the field type | Registration error. |
 | Field is static, final, primitive or `@Nullable` | Registration error. |
-| Field type has a type variable the concrete Flow doesn't resolve | Registration error. |
+| Field type has a type variable the concrete FlowType doesn't resolve | Registration error. |
 
 Collisions are only checked for names a type actually injects: two profiles may both provide `client` as long
 as no attached type has an `INJECTED` field named `client`. A real collision is resolved by attaching a
@@ -335,11 +337,11 @@ assignable to a parameterized one.
 
 ### Generic Flows
 
-An `INJECTED` field's type is resolved against the concrete Flow class before it's checked. E.g. an abstract
+An `INJECTED` field's type is resolved against the concrete FlowType before it's checked. E.g. an abstract
 `Base<C>` with `@State(init = Init.INJECTED) C client`, and a concrete `Child extends Base<KucoinClient>`: `client`
 is checked as a `KucoinClient` for `Child`. If the injected field's type still contains a type variable, e.g.
 `C client` in a concrete generic `Flow<C>`, registration fails: that Flow may run with any `C`. Unrelated
-Flow type parameters don't prevent injection of fields with fully resolved types.
+A FlowType's type parameters don't prevent injection of fields with fully resolved types.
 
 ## Injection (at Flow creation)
 
@@ -477,7 +479,7 @@ exception as its cause.
 |---|---|
 | Profile isn't registered / field has no provider | Register the DI instance before the Flow or EventProfile; check its own attachments, defaults and logical State name. |
 | Several profiles provide a field | Remove or disable colliding attachments, or use a wrapper with distinct provider names. Order doesn't resolve ambiguity. |
-| Field type isn't assignable / type variables remain | Match the getter's declared return type to the field; resolve inherited generic fields in a concrete Flow class. Runtime values don't change binding. |
+| Field type isn't assignable / type variables remain | Match the getter's declared return type to the field; resolve inherited generic fields in a concrete FlowType. Runtime values don't change binding. |
 | Field is already set | Leave injected fields null, use a fresh state on retry, or deliberately select a preset policy. |
 | Getter fails or returns null | Inspect the Flow future's failure and cause. No cleanup Events run; getters must return externally managed dependencies. |
 | `@Out`, `@InOut` or `returnTo` targets an injected field | Read the dependency with `@In`; store mutable Flow data in a separate, non-injected State field. |

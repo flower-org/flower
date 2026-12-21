@@ -71,9 +71,9 @@ public class DynamicFlowExec implements InternalFlowExec {
         return void.class;
     }
 
-    /** Not a single Flow type: see the EventProfiles of the actual Flow type instead. */
+    /** Not a single FlowType: see the EventProfiles of the actual FlowType instead. */
     @Override
     public Set<Class<?>> getEventProfiles() {
-        throw new UnsupportedOperationException("Dynamic FlowExec has no single Flow type");
+        throw new UnsupportedOperationException("Dynamic FlowExec has no single FlowType");
     }
 }

@@ -64,7 +64,7 @@ public class GetEventProfilesTest {
 
           // The parent lists GEP_Listed and disables GEP_Default
           assertEquals(Set.of(GEP_Listed.class, GEP_OtherDefault.class), flower.getEventProfiles(GEP_ParentFlow.class));
-          // Children get neither the parent's GEP_Listed nor its disable of GEP_Default
+          // FlowSubTypes get neither the FlowSuperType's GEP_Listed nor its disable of GEP_Default
           assertEquals(
               Set.of(GEP_Default.class, GEP_OtherDefault.class), flower.getEventProfiles(GEP_PlainChildFlow.class));
           // Only what the child declares itself
@@ -164,8 +164,8 @@ public class GetEventProfilesTest {
   void abstractFlowsGetNoEventProfiles() {
     withFlower(
         flower -> {
-          // The default only fits the concrete child (@FlowState GEP_ConcreteChildFlow): binding it to the
-          // abstract parent would fail initialize()
+          // The default only fits the concrete FlowSubType (@FlowState GEP_ConcreteChildFlow): binding it to the
+          // abstract FlowSuperType would fail initialize()
           flower.registerFlow(GEP_AbstractPlainFlow.class, GEP_ConcreteChildFlow.class);
           flower.registerEventProfile(GEP_ConcreteChildStateProfile.class, true);
           flower.initialize();
@@ -183,8 +183,8 @@ public class GetEventProfilesTest {
 
   @Test
   void rejectsInvalidProfileAnnotations() {
-    assertInitializeFails(GEP_AbstractListingFlow.class, "Abstract Flow can't have");
-    assertInitializeFails(GEP_AbstractDisablingFlow.class, "Abstract Flow can't have");
+    assertInitializeFails(GEP_AbstractListingFlow.class, "Abstract FlowType can't have");
+    assertInitializeFails(GEP_AbstractDisablingFlow.class, "Abstract FlowType can't have");
     assertInitializeFails(GEP_ListedAndDisabledFlow.class, "both in @EventProfiles and @DisableDefaultEventProfiles");
     assertInitializeFails(GEP_ValueAndAllFlow.class, "either value or all = true");
     assertInitializeFails(GEP_EmptyDisableFlow.class, "either value or all = true");

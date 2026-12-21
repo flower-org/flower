@@ -104,7 +104,7 @@ public class FlowConfigurationRepo {
    */
   public void skipDependencyInjectionForDiagrams() {
     if (!flowTypeByClass.isEmpty() || !eventProfileContainerByClass.isEmpty())
-      throw new IllegalStateException("Skip DI before registering Flows or EventProfiles");
+      throw new IllegalStateException("Skip DI before registering FlowTypes or EventProfiles");
     bindsDependencyInjection = false;
   }
 
@@ -166,14 +166,14 @@ public class FlowConfigurationRepo {
   }
 
   /**
-   * Register Flow Type, and the Flow Types, Event Profile Containers and Global Function Containers it
+   * Register a FlowType, and the FlowTypes, Event Profile Containers and Global Function Containers it
    * refers to, recursively (see {@link FlowDependencies}). Types already registered are skipped.
    *
-   * @param flowType Flow Type class
+   * @param flowType FlowType class
    */
   public void registerFlowTypeWithDependencies(final Class<?> flowType) {
     if (!flowType.isAnnotationPresent(FlowType.class))
-      throw new AnnotationFormatError("Flow Type must be annotated with @FlowType");
+      throw new AnnotationFormatError("FlowType must be annotated with @FlowType");
 
     Deque<Class<?>> toVisit = new ArrayDeque<>();
     toVisit.push(flowType);
@@ -195,13 +195,13 @@ public class FlowConfigurationRepo {
   }
 
   /**
-   * Register Flow Type
+   * Register a FlowType
    *
-   * @param flowType Flow Type class
+   * @param flowType FlowType class
    */
   public void registerFlowType(final Class<?> flowType) {
     if (!flowType.isAnnotationPresent(FlowType.class))
-      throw new AnnotationFormatError("Flow Type must be annotated with @FlowType");
+      throw new AnnotationFormatError("FlowType must be annotated with @FlowType");
 
     FlowType annotation = flowType.getAnnotation(FlowType.class);
     String flowTypeName = annotation.name();
@@ -209,7 +209,7 @@ public class FlowConfigurationRepo {
     Class<?> parentFlowType = annotation.extendz() == void.class ? null : annotation.extendz();
 
     if (flowTypeByClass.containsKey(flowType))
-      throw new IllegalStateException("Duplicate Flow type: [" + flowType + "]");
+      throw new IllegalStateException("Duplicate FlowType: [" + flowType + "]");
     if (flowTypeByName.containsKey(flowTypeName))
       throw new IllegalStateException(
           "Duplicate Flow name: ["
@@ -321,7 +321,7 @@ public class FlowConfigurationRepo {
             if (parentFlow == null) {
               throw new IllegalStateException(
                   String.format(
-                      "Parent flow not found. Flow: %s; ParentFlow: %s.",
+                      "FlowSuperType not found. FlowType: %s; FlowSuperType: %s.",
                       flowTypeRecord.flowTypeName, parentFlowType));
             } else {
               if (parentFlow.isInitialized()) {

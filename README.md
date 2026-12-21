@@ -135,9 +135,9 @@ To print the diagram of any Flow, paste the following `main` into its class and 
 ```
 
 `Flower.buildMermaidGraph(Class)` (or `buildMermaidGraph(Class, MermaidOptions)`) uses a temporary Flower, 
-and registers the Flow with `registerFlowWithDependencies`. That method is also available on its own: 
-Flower can only initialize a Flow when everything it uses is registered, so it registers, recursively, 
-the Flows, EventProfiles and Global Function containers referenced from the Flow's annotations 
+and registers the FlowType with `registerFlowWithDependencies`. That method is also available on its own:
+Flower can only initialize a FlowType when everything it uses is registered, so it registers, recursively,
+the FlowTypes, EventProfiles and Global Function containers referenced from the FlowType's annotations
 (`@EventProfiles`, `@StepCall`, `@TransitCall`, `@EventCall`, `@FlowType(extendz)`, ...) and function parameter 
 types (`FlowFactoryPrm<ChildFlow>`, `FlowRepoPrm<OtherFlow>`, ...). Types already registered are skipped, so 
 it can be combined with the other `register` methods. Not discovered: default EventProfiles (registered with 
@@ -159,7 +159,7 @@ Each Step has 2 responsibilities:
 
 This gives us the basic picture of Flow execution - we run the Step that's defined as `firstStep`, and then follow the chain of Transitions, executing Step after Step until we reach terminal state.
 
-From Java perspective, we represent a Flow as a class, and in its simplest form a Step is represented as a static function of that class, which returns a special `Transition` object. Flow class is annotated as `@FlowType`, and first Step is defined by specifying its name in annotation's element `firstStep`.
+From Java perspective, a FlowType is a class, and in its simplest form a Step is represented as a static function of that class, which returns a special `Transition` object. The class is annotated as `@FlowType`, and first Step is defined by specifying its name in annotation's element `firstStep`.
 In our "HelloWorld" flow it looks like this:
 
     @FlowType(firstStep = "HELLO_STEP")
@@ -234,9 +234,9 @@ For example, first step in a flow is defined by Step Name:
 
 ## Flow State
 
-As you can see from our [example 2](#example-2-initializing-flower-and-running-an-instance-of-hello-world-flow) Line 7, method `FlowExec.runFlow(...)`  as a parameter takes an object of a Flow, rather than Flow class. This relates to the fact that Flower engine is executing *Flow Instances*, rather than Flows. Since in Java we define our Flows as classes, Flow Instances are instances, or objects of those classes.
+As you can see from our [example 2](#example-2-initializing-flower-and-running-an-instance-of-hello-world-flow) Line 7, method `FlowExec.runFlow(...)` as a parameter takes a Flow, an object, rather than its class. This relates to the fact that Flower engine executes objects: in Java we define FlowTypes as classes, and Flows are instances, or objects, of those classes.
 
-To avoid confusion, let me indicate that we refer to the classes as *Flows* or *Flow Classes*, and to objects of those classes as *Flow Instances* or *Flow Objects*.
+To avoid confusion: we refer to the classes, annotated with `@FlowType`, as *FlowTypes*, and to objects of those classes as *Flows*, or *Flow instances* where that needs stressing. A FlowType that extends another through `@FlowType(extendz)` is a *FlowSubType* of it, and the FlowType it extends is its *FlowSuperType*. A *child Flow* is a Flow started by another Flow, its *parent Flow*.
 
 Flow, being a Java class, defines a structure of fields that is common to every instance, or object of that Flow. In [example 1](#example-1-hello-world-flow) Line 3-4, you can see that Flow Fields are annotated with `@State`:
 
@@ -302,7 +302,7 @@ Parameters `@InRet` and `@InRetOrException` can only be used in `@TransitFunctio
 - **@Exec**: Injects Flower's own Executor (the Flow scheduler), e.g. to move execution back to a Flower thread. Can be used in any Function.
 The corresponding function parameter must be of type `java.util.concurrent.Executor`.
 
-- **@EventBus**: Injects the `FlowEventBus` of the current Flow instance. Each Flow instance has its own bus, shared by all its Step and Transit Functions for the whole lifetime of the Flow: e.g. one Step can `register(...)` futures and a later Step can wait for the first of them to fire with `next()`, or with `next(Duration timeout)`, which completes with an empty `Optional` if none fires in time (the timeout runs on Flower's scheduler; a future that fires later is delivered by the next call). The bus is only created for Flow types that use `@EventBus`.
+- **@EventBus**: Injects the `FlowEventBus` of the current Flow instance. Each Flow instance has its own bus, shared by all its Step and Transit Functions for the whole lifetime of the Flow: e.g. one Step can `register(...)` futures and a later Step can wait for the first of them to fire with `next()`, or with `next(Duration timeout)`, which completes with an empty `Optional` if none fires in time (the timeout runs on Flower's scheduler; a future that fires later is delivered by the next call). The bus is only created for FlowTypes that use `@EventBus`.
 Can be used in `@StepFunction`, `@TransitFunction` and `@SimpleStepFunction` (and Global Functions called from them), but not in Event Functions.
 The corresponding function parameter must be of type `com.flower.eventbus.FlowEventBus`.
 
@@ -354,7 +354,7 @@ The corresponding function parameter must be of type `FlowRepoPrm`.
 The corresponding function parameter must be of type `FlowFactoryPrm<FlowClass>`. 
 Note: Flow Factory extends Flow Repo, so it can also be used to monitor the state of child flows.
 
-WARNING: Please Do **NOT** use objects `FlowExec` or `Flower` directly inside Flows. As a result of such usage, the information about parent-child relationships in Flows will be lost. (Both information about possible child Flows in Flow Classes, and actual parent-child references in Flow Instances). The latter would reduce available information about execution context for child Flow Objects, while the former would make parent-child cycle detection and diagramming inefficient.
+WARNING: Please Do **NOT** use objects `FlowExec` or `Flower` directly inside Flows. As a result of such usage, the information about parent-child relationships in Flows will be lost. (Both information about possible child Flows in FlowTypes, and actual parent-child references in Flows). The latter would reduce available information about execution context for child Flows, while the former would make parent-child cycle detection and diagramming inefficient.
 **TODO: @StepFunction(..., returnTo = "fromFlowerStr")**
 
 
@@ -593,7 +593,7 @@ class QuietFlow { ... }
 class IsolatedFlow { ... }
 ```
 
-At `initialize()`, a Flow's EventProfiles are: the defaults, minus those disabled with `@DisableDefaultEventProfiles` (`value`, or `all = true`), plus its `@EventProfiles`. Disabling a profile that isn't a default of the engine has no effect, since defaults are per engine; listing a class that isn't an `@EventProfileContainer`, listing a profile in both annotations, or setting both or neither of `value` and `all`, fails `initialize()`. Neither annotation is inherited: a Flow with `@FlowType(extendz = Parent.class)` gets only the defaults and its own `@EventProfiles` / `@DisableDefaultEventProfiles`, so a child that needs its parent's profiles or disables repeats them. For the same reason, an abstract Flow, which never runs, can't have either annotation, and gets no EventProfiles, not even defaults. `flower.getEventProfiles(flowType)` returns the result, after `initialize()`.
+At `initialize()`, a FlowType's EventProfiles are: the defaults, minus those disabled with `@DisableDefaultEventProfiles` (`value`, or `all = true`), plus its `@EventProfiles`. Disabling a profile that isn't a default of the engine has no effect, since defaults are per engine; listing a class that isn't an `@EventProfileContainer`, listing a profile in both annotations, or setting both or neither of `value` and `all`, fails `initialize()`. Neither annotation is inherited: a FlowSubType, `@FlowType(extendz = Parent.class)`, gets only the defaults and its own `@EventProfiles` / `@DisableDefaultEventProfiles`, so a FlowSubType that needs its FlowSuperType's profiles or disables repeats them. For the same reason, an abstract FlowType, which never runs, can't have either annotation, and gets no EventProfiles, not even defaults. `flower.getEventProfiles(flowType)` returns the result, after `initialize()`.
 
 Defaults belong to one engine (one `Flower`), and must be registered before `initialize()`; `registerFlowWithDependencies` doesn't discover them.
 
@@ -676,9 +676,9 @@ class IsolatedFlow { ... }
 
 A type's DI profiles are: the defaults, minus those disabled with `@DisableDefaultDependencyInjection` (`value`, 
 or `all = true`), plus its `@Inject`. The rules match default EventProfiles: defaults are per engine, disabling 
-a profile that isn't a default has no effect, the annotations aren't inherited (a child Flow gets the defaults, 
-which can provide the fields it inherits), and abstract Flows get no DI profiles, not even defaults. Each type 
-is configured separately: disabling a default on a Flow doesn't disable it for its EventProfiles. Unlike 
+a profile that isn't a default has no effect, the annotations aren't inherited (a FlowSubType gets the defaults,
+which can provide the fields it inherits), and abstract FlowTypes get no DI profiles, not even defaults. Each type
+is configured separately: disabling a default on a FlowType doesn't disable it for its EventProfiles. Unlike
 EventProfiles, wiring is checked when types are registered, not in `initialize()`.
 
 A default counts like any attached profile: if it and another attached profile provide the same injected name, 
@@ -712,7 +712,7 @@ All `EventType`s are supported. Besides the state, each needs exactly the data t
 | `AFTER_FLOW` | - | nothing: the Flow completes with the given state |
 | `FLOW_EXCEPTION` | `flowException` | nothing: the Flow fails with it |
 
-`resume(...)` throws `IllegalArgumentException` if the data doesn't fit the Flow type and the Event: an unknown Step, missing or extra data, a step exception for a Transit Function that doesn't catch exceptions, an EventProfile not attached to the Flow, or a FlowId that is already running. See `FlowResume` for details. "Attached" refers to the Flow's actual class: `resume` passes a child Flow's state (`@FlowType(extendz)`) on to the child's resumer, and since EventProfiles aren't inherited, the given EventProfile states must be among `getEventProfiles(state.getClass())`, not those of the type the resumer was obtained for.
+`resume(...)` throws `IllegalArgumentException` if the data doesn't fit the FlowType and the Event: an unknown Step, missing or extra data, a step exception for a Transit Function that doesn't catch exceptions, an EventProfile not attached to the Flow, or a FlowId that is already running. See `FlowResume` for details. "Attached" refers to the Flow's actual FlowType: `resume` passes the state of a FlowSubType (`@FlowType(extendz)`) on to the FlowSubType's resumer, and since EventProfiles aren't inherited, the given EventProfile states must be among `getEventProfiles(state.getClass())`, not those of the type the resumer was obtained for.
 
 To tolerate states of EventProfiles that aren't attached (e.g. saved before an `@EventProfiles` change), call `flower.setUnattachedEventProfileStates(UnattachedEventProfileStates.WARN)`: `resume` then drops them, logging a warning on `UnattachedEventProfileStates.LOGGER` (java.util.logging, `com.flower.resume`), and resumes the Flow. The default, `FAIL`, throws as above. Either way, `FlowResume.eventProfileState(...)` rejects objects whose class isn't annotated with `@EventProfileContainer`, including subclasses of EventProfiles.
 
@@ -737,8 +737,8 @@ Keep in mind that Flower trusts the given data beyond the checks above. The stat
 ## Startup validation and Step references
 
 Steps and Transit Functions are referenced by name, as strings: `@FlowType(firstStep = "...")`, `@StepFunction(transit = "...")`, and `@StepRef` step names (the parameter name by default). All such references, as well as parameter types, state field initialization along execution paths, etc., are validated in `flower.initialize()`, so a broken reference fails at startup, not in the middle of a Flow.
-Flows that must behave as DAGs can additionally set `@FlowType(acyclic = true)` (inherited by sub-flows): `flower.initialize()` then rejects any reachable Step cycle, any reachable `@FlowFactory` call to a non-acyclic or dynamic child Flow (including registered sub-flows), and any cycle in the Flow call graph.
-However, it's not a compile-time check: e.g. renaming a Step method in an IDE doesn't update strings that refer to it. The recommended practice is to have a unit test that registers all Flows and calls `initialize()`, which catches all such problems in CI:
+FlowTypes that must behave as DAGs can additionally set `@FlowType(acyclic = true)` (inherited by FlowSubTypes): `flower.initialize()` then rejects any reachable Step cycle, any reachable `@FlowFactory` call to a non-acyclic or dynamic child Flow (including registered FlowSubTypes), and any cycle in the Flow call graph.
+However, it's not a compile-time check: e.g. renaming a Step method in an IDE doesn't update strings that refer to it. The recommended practice is to have a unit test that registers all FlowTypes and calls `initialize()`, which catches all such problems in CI:
 
      1 |  @Test
      2 |  void flowsAreValid() {
@@ -747,7 +747,7 @@ However, it's not a compile-time check: e.g. renaming a Step method in an IDE do
      5 |    flower.initialize();
      6 |  }
 
-If any registered Flow or EventProfile uses [Dependency Injection](#dependency-injection), register 
+If any registered FlowType or EventProfile uses [Dependency Injection](#dependency-injection), register
 DI profile instances (lightweight stubs suffice) before registering the types: registration and `initialize()` 
 validate DI wiring without calling getters.
 
@@ -767,14 +767,14 @@ monitoring profiles, ...) can add their own startup checks without Flower knowin
      8 |  });
      9 |  flower.initialize();
 
-Validators get a read-only `FlowerConfiguration` with the effective, resolved configuration: all registered Flow 
-types (including dependencies) and each Flow's effective EventProfiles. They run inside `initialize()`, in 
+Validators get a read-only `FlowerConfiguration` with the effective, resolved configuration: all registered
+FlowTypes (including dependencies) and each FlowType's effective EventProfiles. They run inside `initialize()`, in
 registration order, after Flower's own validation, and before the engine can run Flows: if one throws, 
 `initialize()` fails with its exception, and `getFlowExec`, `getFlowResumer`, `getFlowTypes` and 
 `getEventProfiles` keep throwing `IllegalStateException`, so no Flow can run with a rejected configuration. The 
 same applies when Flower's own validation fails.
 
-`initialize()` is one-shot, and freezes the engine's structure as soon as it's called: registering Flows, 
+`initialize()` is one-shot, and freezes the engine's structure as soon as it's called: registering FlowTypes,
 EventProfiles, Global Functions, DI profiles or validators afterwards fails, also while it's in progress (e.g. 
 from a validator) or after it has failed, and so does a second `initialize()`. A failed engine can't be fixed; 
 create a new one. Runtime policies (`setEventExceptionHandler`, `setPresetInjectedFields`, ...) can still be 

@@ -13,7 +13,7 @@ import java.lang.annotation.Target;
  * <p>A type's DI profiles are: the defaults, minus the disabled ones, plus its {@link Inject}. Listing a profile
  * that isn't a default of the engine has no effect. These are errors: listing a class that isn't a {@link
  * DependencyInjectionProfile}, listing a profile that is also in {@link Inject}, setting both {@link #value()}
- * and {@link #all()}, or neither. Not inherited by child Flows, and not allowed on abstract Flows.
+ * and {@link #all()}, or neither. Not inherited by FlowSubTypes, and not allowed on abstract FlowTypes.
  */
 @Retention(RetentionPolicy.RUNTIME)
 @Target({ElementType.TYPE})

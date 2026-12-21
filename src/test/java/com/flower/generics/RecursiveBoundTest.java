@@ -90,7 +90,8 @@ public class RecursiveBoundTest {
 
   @Test
   void inheritedTypeVariable_resolvedByChild_toGlobalTransit_accepted() throws Exception {
-    // In RB_TransitChild, the parent's C (bounded by Comparable<String>) is String, which fits T extends Comparable<T>
+    // In RB_TransitChild, the FlowSuperType's C (bounded by Comparable<String>) is String, which fits T extends
+    // Comparable<T>
     assertEquals("t", runChild(RB_ComparableBase.class, RB_TransitChild.class, new RB_TransitChild()).value);
   }
 
@@ -241,7 +242,7 @@ abstract class RB_ComparableBase<C extends Comparable<String>> {
   }
 }
 
-/** Reads the parent's C field, String here, in a global transit requiring T extends Comparable<T>. */
+/** Reads the FlowSuperType's C field, String here, in a global transit requiring T extends Comparable<T>. */
 @FlowType(extendz = RB_ComparableBase.class)
 class RB_TransitChild extends RB_ComparableBase<String> {
   RB_TransitChild() {
@@ -252,7 +253,7 @@ class RB_TransitChild extends RB_ComparableBase<String> {
   static void step() {}
 }
 
-/** Passes the parent's C field, String here, to a Global Function requiring T extends Comparable<T>. */
+/** Passes the FlowSuperType's C field, String here, to a Global Function requiring T extends Comparable<T>. */
 @FlowType(extendz = RB_ComparableBase.class)
 class RB_CallChild extends RB_ComparableBase<String> {
   RB_CallChild() {

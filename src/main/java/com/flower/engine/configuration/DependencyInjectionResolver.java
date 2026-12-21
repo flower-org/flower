@@ -28,8 +28,8 @@ import java.util.stream.Collectors;
 import javax.annotation.Nullable;
 
 /**
- * Binds the {@code @State(init = Init.INJECTED)} fields of a Flow or EventProfile to the getters of its DI profiles:
- * the engine's defaults, minus {@link DisableDefaultDependencyInjection}, plus {@link Inject}. See
+ * Binds the {@code @State(init = Init.INJECTED)} fields of a FlowType or EventProfile to the getters of its DI
+ * profiles: the engine's defaults, minus {@link DisableDefaultDependencyInjection}, plus {@link Inject}. See
  * docs/dependency-injection.md, "Which DI profiles apply" and "Resolution".
  */
 final class DependencyInjectionResolver {
@@ -40,7 +40,7 @@ final class DependencyInjectionResolver {
    * @param description e.g. "Flow [MyFlow]", for error messages
    * @param profiles registered DI profiles, by type
    * @param defaultProfiles default DI profiles, in registration order
-   * @return bindings by {@code @State} name; empty for an abstract Flow, which never runs
+   * @return bindings by {@code @State} name; empty for an abstract FlowType, which never runs
    * @throws IllegalStateException if the DI annotations are invalid, or a field can't be bound
    */
   static Map<String, InjectionBinding> resolve(
@@ -56,11 +56,11 @@ final class DependencyInjectionResolver {
       if (inject != null || disable != null) {
         throw new IllegalStateException(
             String.format(
-                "Abstract Flow can't have @Inject or @DisableDefaultDependencyInjection: it never runs, and child "
-                    + "Flows don't inherit them; declare them on the concrete Flows. %s",
+                "Abstract FlowType can't have @Inject or @DisableDefaultDependencyInjection: it never runs, and "
+                    + "FlowSubTypes don't inherit them; declare them on the concrete FlowTypes. %s",
                 description));
       }
-      // Its INJECTED fields are bound for each concrete child, which resolves their type variables; their
+      // Its INJECTED fields are bound for each concrete FlowSubType, which resolves their type variables; their
       // declarations are checked now, to fail fast
       injectedStateFields(type, true, description);
       return Map.of();
@@ -142,7 +142,7 @@ final class DependencyInjectionResolver {
               names(attached.stream().map(p -> p.type).collect(Collectors.toList())),
               name,
               isFlow
-                  ? "Child Flows must repeat their parent's @Inject."
+                  ? "FlowSubTypes must repeat their FlowSuperType's @Inject."
                   : "EventProfiles don't get the DI profiles of their Flows: declare @Inject on the EventProfile."));
     }
     if (providing.size() > 1) {
@@ -171,8 +171,8 @@ final class DependencyInjectionResolver {
   }
 
   /**
-   * INJECTED fields by {@code @State} name: an EventProfile's own, or a Flow's and those inherited through
-   * {@code @FlowType(extendz)}, where a child's {@code @State} name shadows its parent's.
+   * INJECTED fields by {@code @State} name: an EventProfile's own, or a FlowType's and those inherited through
+   * {@code @FlowType(extendz)}, where a FlowSubType's {@code @State} name shadows its FlowSuperType's.
    */
   static Map<String, InjectedField> injectedFields(Class<?> type, boolean isFlow, String description) {
     Map<String, InjectedField> injected = new LinkedHashMap<>();
@@ -188,8 +188,8 @@ final class DependencyInjectionResolver {
   static Map<String, Field> injectedStateFields(Class<?> type, boolean isFlow, String description) {
     Map<String, Field> stateFields = new LinkedHashMap<>();
     for (Class<?> c : isFlow ? flowChain(type) : List.<Class<?>>of(type)) {
-      // A child's @State name shadows its parent's, but two in one class are an error. initialize() reports it; with
-      // an INJECTED one, it's reported now, since it decides which field is injected
+      // A FlowSubType's @State name shadows its FlowSuperType's, but two in one class are an error. initialize()
+      // reports it; with an INJECTED one, it's reported now, since it decides which field is injected
       Map<String, Field> declared = new HashMap<>();
       for (Field field : c.getDeclaredFields()) {
         State state = field.getAnnotation(State.class);
@@ -267,7 +267,7 @@ final class DependencyInjectionResolver {
     return fieldType;
   }
 
-  /** The Flow and its @FlowType(extendz) parents, closest first. */
+  /** The FlowType and its FlowSuperTypes (@FlowType(extendz)), closest first. */
   static List<Class<?>> flowChain(Class<?> flowType) {
     List<Class<?>> chain = new ArrayList<>();
     Set<Class<?>> seen = new HashSet<>();

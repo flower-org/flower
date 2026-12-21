@@ -24,7 +24,7 @@ public class InFlowFieldToFlowFunctionContext implements GenericComparisonContex
     this.toFunctionFlowType = toFunctionFlowType;
   }
 
-  /** get current flow's parameter record for field for field's flow type */
+  /** The current Flow's parameter record for the field's FlowType. */
   Type getTopLevelFieldType(String flowFieldName) {
     return Preconditions.checkNotNull(
         fromFlowRecord.getCorrespondingType(fromFlowFieldFlowType, flowFieldName));
@@ -69,7 +69,7 @@ public class InFlowFieldToFlowFunctionContext implements GenericComparisonContex
             (TypeVariable) functionTypeVariableTopLevelType);
       } else if (flowTypeVariableTopLevelType instanceof TypeVariable
           && !(functionTypeVariableTopLevelType instanceof TypeVariable)) {
-        // 2.2. If the function type is materialized at the top, we compare original flow type with
+        // 2.2. If the function type is materialized at the top, we compare original FlowType with
         // that materialized type directly
         return isAssignableFromVariableToMaterialized(
             fromFlowFieldType, functionTypeVariableTopLevelType);

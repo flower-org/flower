@@ -14,7 +14,7 @@ import java.lang.annotation.Target;
  * listing a class that isn't an {@link EventProfileContainer}, listing a profile that is also in the Flow's
  * {@link EventProfiles}, setting both {@link #value()} and {@link #all()}, or neither.
  *
- * <p>Not inherited by child Flows ({@code @FlowType(extendz)}), and not allowed on abstract Flows, which never
+ * <p>Not inherited by FlowSubTypes ({@code @FlowType(extendz)}), and not allowed on abstract FlowTypes, which never
  * run and get no EventProfiles, not even defaults.
  */
 @Retention(RetentionPolicy.RUNTIME)

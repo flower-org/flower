@@ -361,7 +361,7 @@ public class DependencyInjectionTest {
     withFlower(
         flower -> {
           flower.registerDependencyInjectionProfile(DI_Deps.class, new DI_RealDeps("a"));
-          assertFails(() -> flower.registerFlow(DI_AbstractInjectFlow.class), "Abstract Flow can't have @Inject");
+          assertFails(() -> flower.registerFlow(DI_AbstractInjectFlow.class), "Abstract FlowType can't have @Inject");
         });
   }
 

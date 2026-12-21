@@ -110,7 +110,7 @@ public class FunctionCallState {
   /** Step: Flow state field the function's return value is written to, if any. */
   @Nullable public final String returnValueToFlowParameterName;
 
-  /** Step / Transit / StepAndTransit: null if the Flow type doesn't use @EventBus. */
+  /** Step / Transit / StepAndTransit: null if the FlowType doesn't use @EventBus. */
   @Nullable public final FlowEventBus eventBus;
 
   /** Step / Transit / StepAndTransit: the Flow execution's runtime state setup. */

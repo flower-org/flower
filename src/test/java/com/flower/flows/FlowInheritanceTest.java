@@ -35,7 +35,7 @@ public class FlowInheritanceTest {
     IllegalStateException e = assertThrows(IllegalStateException.class, flower::initialize);
     Assertions.assertTrue(
         e.getMessage()
-            .contains("Root level flow (parent in inheritance) must have firstStep defined"));
+            .contains("A FlowType that isn't a FlowSubType must have firstStep defined"));
   }
 
   @Test
@@ -60,7 +60,7 @@ public class FlowInheritanceTest {
     Flower flower = new Flower();
     flower.registerFlow(BadChild.class);
     IllegalStateException e = assertThrows(IllegalStateException.class, flower::initialize);
-    Assertions.assertTrue(e.getMessage().contains("Parent flow not found"));
+    Assertions.assertTrue(e.getMessage().contains("FlowSuperType not found"));
   }
 
   @Test

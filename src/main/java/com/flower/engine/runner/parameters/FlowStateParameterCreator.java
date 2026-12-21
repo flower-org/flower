@@ -18,7 +18,7 @@ import org.apache.commons.lang3.tuple.Pair;
 /**
  * Creates {@code @FlowState} parameters: the Flow's state object. The parameter type, generic arguments
  * included, must be able to hold the Flow's type: the Flow's type or one of its supertypes, checked for each
- * Flow type the Event Function is bound to.
+ * FlowType the Event Function is bound to.
  *
  * <p>An {@code @EventCall} may declare the Global Function's type or a narrower one (e.g. {@code MyFlow} for the
  * function's {@code Object}), not a wider one; and it must still be able to hold the Flow.

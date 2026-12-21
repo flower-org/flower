@@ -47,7 +47,7 @@ public class FlowCallContext implements EventRunner {
   final Class<?> flowType;
   final boolean acyclic;
   final ScheduledExecutorService scheduler;
-  /** Whether any function of this Flow type takes an @EventBus parameter. */
+  /** Whether any function of this FlowType takes an @EventBus parameter. */
   final boolean usesEventBus;
   final StateAccessConfig flowStateAccessConfig;
   /** Fills the Flow state's INJECTED fields. */

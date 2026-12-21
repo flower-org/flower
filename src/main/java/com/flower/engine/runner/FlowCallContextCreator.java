@@ -117,8 +117,8 @@ public class FlowCallContextCreator {
     // TODO: validate existence and types of flow parameters in EventFunctions
     // TODO: get EventProfiles for the FlowType
 
-    // An abstract Flow never runs (runFlow and resume dispatch to the concrete class), so it gets no EventProfiles,
-    // not even defaults: they may not fit it, e.g. a @FlowState parameter typed as a concrete child Flow.
+    // An abstract FlowType never runs (runFlow and resume dispatch to the concrete class), so it gets no EventProfiles,
+    // not even defaults: they may not fit it, e.g. a @FlowState parameter typed as a concrete FlowSubType.
     Set<Class<?>> eventProfileTypes = new HashSet<>();
     if (!Modifier.isAbstract(flowTypeRecord.flowType.getModifiers())) {
       if (!flowTypeRecord.disableAllDefaultEventProfiles) eventProfileTypes.addAll(defaultEventProfiles);

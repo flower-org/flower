@@ -45,7 +45,7 @@ public class FlowRepoFactoryOverrideTest {
     assertIncompatible(FRO_FactoryAsRepoFlow.class);
   }
 
-  /** The Call's child Flow type must match the GlobalFunction's: FlowFactoryPrm<B> can't call one expecting <A>. */
+  /** The Call's child FlowType must match the GlobalFunction's: FlowFactoryPrm<B> can't call one expecting <A>. */
   static void assertRejected(Class<?> flowType) {
     Flower flower = new Flower();
     try {

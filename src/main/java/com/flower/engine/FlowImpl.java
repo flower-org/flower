@@ -28,7 +28,7 @@ public class FlowImpl<T> implements Flow<T>, EventContext, EventParametersProvid
   final Map<Class<?>, Object> eventProfileStates;
 
   /**
-   * This Flow instance's own event bus, injected into functions via @EventBus. Null if the Flow type
+   * This Flow instance's own event bus, injected into functions via @EventBus. Null if the FlowType
    * has no @EventBus parameters, to avoid allocating it for Flows that don't use it.
    */
   @Nullable final FlowEventBus eventBus;

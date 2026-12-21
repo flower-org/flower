@@ -51,7 +51,7 @@ public class FlowGenericParametersRecordTest {
     }
   }
 
-  /** Records of {@code types}, closest first, each merged with the next as its parent. */
+  /** Records of {@code types}, closest first, each merged with the next as its FlowSuperType. */
   static FlowGenericParametersRecord chain(Class<?>... types) {
     FlowGenericParametersRecord parent = null;
     FlowGenericParametersRecord record = null;

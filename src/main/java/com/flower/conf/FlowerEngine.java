@@ -4,7 +4,7 @@ import java.util.Set;
 import java.util.function.Supplier;
 
 /**
- * Engine that runs Flows: registration, initialization, and access to registered Flow types.
+ * Engine that runs Flows: registration of FlowTypes, initialization, and access to registered FlowTypes.
  *
  * <p>Implemented by {@code com.flower.engine.Flower}. Extensions (e.g. persistence) install themselves on an
  * engine with its own API, without wrapping it: they register DI profiles, EventProfiles, and their own startup
@@ -124,10 +124,10 @@ public interface FlowerEngine {
   }
 
   /**
-   * Registers Flow types. Their dependencies (EventProfiles, Global Functions, child Flows, ...) must be
-   * registered separately, see {@link #registerFlowWithDependencies}.
+   * Registers FlowTypes. Their dependencies (EventProfiles, Global Functions, the FlowTypes of child Flows, ...)
+   * must be registered separately, see {@link #registerFlowWithDependencies}.
    *
-   * @param flowTypes Flow types
+   * @param flowTypes FlowTypes
    */
   void registerFlow(Class<?>... flowTypes);
 
@@ -143,7 +143,7 @@ public interface FlowerEngine {
    * (see {@link #registerDependencyInjectionProfile(Class, Object, boolean)}), and child Flows only known at
    * runtime (a dynamic {@code @FlowFactory} with a type variable).
    *
-   * @param flowTypes Flow types
+   * @param flowTypes FlowTypes
    */
   void registerFlowWithDependencies(Class<?>... flowTypes);
 
@@ -243,9 +243,9 @@ public interface FlowerEngine {
   void initialize();
 
   /**
-   * @param flowType registered Flow type
-   * @param <T> Flow type
-   * @return the Flow type's executor, to run Flows
+   * @param flowType registered FlowType
+   * @param <T> FlowType
+   * @return the FlowType's executor, to run Flows
    * @throws IllegalStateException if not initialized, or the type isn't registered
    */
   <T> FlowExec<T> getFlowExec(Class<T> flowType);
@@ -254,28 +254,29 @@ public interface FlowerEngine {
    * Starts Flows of {@code flowType} at a given point of their execution, e.g. to debug a Flow from a
    * hand-made state, or to resume a saved Flow. See {@link FlowResume}.
    *
-   * @param flowType registered Flow type
-   * @param <T> Flow type
-   * @return the Flow type's resumer
+   * @param flowType registered FlowType
+   * @param <T> FlowType
+   * @return the FlowType's resumer
    * @throws IllegalStateException if not initialized, or the type isn't registered
    */
   <T> FlowResumer<T> getFlowResumer(Class<T> flowType);
 
   /**
-   * All registered Flow types, including those registered as dependencies (e.g. by {@link
-   * #registerFlowWithDependencies}: child Flows, {@code @FlowRepo} Flows, {@code @FlowType(extendz)} parents).
+   * All registered FlowTypes, including those registered as dependencies (e.g. by {@link
+   * #registerFlowWithDependencies}: the FlowTypes of child Flows and of {@code @FlowRepo} lookups, and
+   * FlowSuperTypes).
    *
-   * @return Flow types, unmodifiable
+   * @return FlowTypes, unmodifiable
    * @throws IllegalStateException if not initialized
    */
   Set<Class<?>> getFlowTypes();
 
   /**
    * The EventProfiles attached to Flows of {@code flowType}: default EventProfiles, minus those disabled with
-   * {@code @DisableDefaultEventProfiles}, plus those from {@code @EventProfiles}. Empty for an abstract Flow
+   * {@code @DisableDefaultEventProfiles}, plus those from {@code @EventProfiles}. Empty for an abstract FlowType
    * type, which never runs.
    *
-   * @param flowType registered Flow type
+   * @param flowType registered FlowType
    * @return EventProfile types, unmodifiable
    * @throws IllegalStateException if not initialized, or the type isn't registered
    */

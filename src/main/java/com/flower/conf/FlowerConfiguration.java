@@ -8,20 +8,20 @@ import java.util.Set;
  */
 public interface FlowerConfiguration {
   /**
-   * All registered Flow types, including those registered as dependencies (e.g. by {@link
-   * FlowerEngine#registerFlowWithDependencies}: child Flows, {@code @FlowRepo} Flows, {@code @FlowType(extendz)}
-   * parents).
+   * All registered FlowTypes, including those registered as dependencies (e.g. by {@link
+   * FlowerEngine#registerFlowWithDependencies}: the FlowTypes of child Flows and of {@code @FlowRepo} lookups,
+   * and FlowSuperTypes).
    *
-   * @return Flow types, unmodifiable
+   * @return FlowTypes, unmodifiable
    */
   Set<Class<?>> getFlowTypes();
 
   /**
    * The EventProfiles attached to Flows of {@code flowType}: default EventProfiles, minus those disabled with
-   * {@code @DisableDefaultEventProfiles}, plus those from {@code @EventProfiles}. Empty for an abstract Flow
+   * {@code @DisableDefaultEventProfiles}, plus those from {@code @EventProfiles}. Empty for an abstract FlowType
    * type, which never runs.
    *
-   * @param flowType registered Flow type
+   * @param flowType registered FlowType
    * @return EventProfile types, unmodifiable
    * @throws IllegalStateException if the type isn't registered
    */

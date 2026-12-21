@@ -1,6 +1,8 @@
 package com.flower.engine.configuration;
 
-/** An {@code @State(init = Init.INJECTED)} field of a Flow or EventProfile, bound to the DI getter that fills it. */
+/**
+ * An {@code @State(init = Init.INJECTED)} field of a FlowType or EventProfile, bound to the DI getter that fills it.
+ */
 public class InjectionBinding {
   /** {@code @State} name. */
   public final String stateFieldName;

@@ -16,7 +16,7 @@ Open
 - Missing tests: final state field used as @Out / @InOut (check exists); wrong parameter annotation types on Calls.
 - Step references are strings, validated only at initialize(). Ideas, cheapest first:
     - "Did you mean ...?" for unknown Step / Transit names;
-    - test helper to register all Flows in a package and initialize();
+    - test helper to register all FlowTypes in a package and initialize();
     - mark the first Step on its method (e.g. @SimpleStepFunction(first = true)) instead of @FlowType(firstStep);
     - annotation processor: compile-time validation, or generated name constants (MyFlow_.STEP);
     - IDE plugin for navigation / rename of Step names.
@@ -26,7 +26,7 @@ Open
 
 Persistence (as an extension, never in the core) - design: https://github.com/flower-org/flower-persistence/blob/main/docs/persistence.md
 - Core extension points still missing:
-    - whether a Flow type uses @EventBus (e.g. FlowerEngine.usesEventBus(flowType)), for persistence's startup
+    - whether a FlowType uses @EventBus (e.g. FlowerEngine.usesEventBus(flowType)), for persistence's startup
       validation: the engine already resolves it, incl. inherited Steps and Global Function calls;
     - delayed Transitions / timers that the persistence layer can take over;
     - re-attaching child Flows after restore by FlowId instead of in-memory futures.
