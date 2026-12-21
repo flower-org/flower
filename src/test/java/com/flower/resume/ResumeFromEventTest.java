@@ -30,6 +30,7 @@ import com.flower.anno.params.transit.InRet;
 import com.flower.anno.params.transit.InRetOrException;
 import com.flower.anno.params.transit.StepRef;
 import com.flower.anno.params.transit.Terminal;
+import com.flower.conf.FlowAlreadyRunningException;
 import com.flower.conf.FlowFuture;
 import com.flower.conf.FlowId;
 import com.flower.conf.FlowRepoPrm;
@@ -270,11 +271,12 @@ public class ResumeFromEventTest {
             .nextStep("loop", Duration.ofSeconds(5))
             .build());
 
-    IllegalArgumentException e =
+    FlowAlreadyRunningException e =
         assertThrows(
-            IllegalArgumentException.class,
+            FlowAlreadyRunningException.class,
             () -> resumer.resume(FlowResume.after(EventType.AFTER_FLOW, new ResumeTestFlow()).flowId(flowId).build()));
     assertTrue(e.getMessage().contains("already running"), e.getMessage());
+    assertEquals(flowId, e.flowId());
     flower.shutdownScheduler();
   }
 

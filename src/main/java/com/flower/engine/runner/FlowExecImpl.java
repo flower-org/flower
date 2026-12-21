@@ -5,6 +5,7 @@ import static com.flower.utilities.FuturesTool.directExecutor;
 import com.flower.anno.event.EventProfileContainer;
 import com.flower.anno.event.EventType;
 import com.flower.anno.flow.FlowType;
+import com.flower.conf.FlowAlreadyRunningException;
 import com.flower.conf.FlowExec;
 import com.flower.conf.FlowExecCallback;
 import com.flower.conf.FlowFuture;
@@ -205,7 +206,7 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
     FlowId givenFlowId = resume.flowId();
     FlowId flowId = givenFlowId != null ? givenFlowId : new FlowerId();
     if (flowRunner.isActive(flowId)) {
-      throw new IllegalArgumentException("Flow [" + flowId + "] is already running");
+      throw new FlowAlreadyRunningException(flowId);
     }
     ResumeValidator.validate(resume, flowId, flowCallContext, flowRunner.getUnattachedEventProfileStates());
 
