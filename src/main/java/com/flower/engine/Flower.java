@@ -13,6 +13,7 @@ import com.flower.conf.UnattachedEventProfileStates;
 import com.flower.engine.configuration.EventProfileContainerRecord;
 import com.flower.engine.configuration.FlowConfigurationRepo;
 import com.flower.anno.di.DependencyInjectionProfile;
+import com.flower.engine.runner.EngineScheduler;
 import com.flower.engine.runner.FlowCallContext;
 import com.flower.engine.runner.FlowRunner;
 import com.flower.executor.TaskCheckingExecutor;
@@ -66,9 +67,10 @@ public class Flower implements FlowerEngine {
    * com.flower.eventbus.FlowEventBus#next(java.time.Duration)} timeouts are purged immediately.
    */
   public Flower(ScheduledExecutorService scheduler) {
-    this.scheduler = scheduler;
+    // Its rejections become FlowSchedulingExceptions: a Flow stopped by the engine, not by its own code
+    this.scheduler = EngineScheduler.of(scheduler);
     flowConfigurationRepo = new FlowConfigurationRepo();
-    flowRunner = new FlowRunner(flowConfigurationRepo, scheduler);
+    flowRunner = new FlowRunner(flowConfigurationRepo, this.scheduler);
   }
 
   public Flower(int threadCount) {

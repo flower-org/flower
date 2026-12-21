@@ -184,9 +184,9 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
   FlowFuture<T> registered(FlowId flowId, CompletableFuture<T> result) {
     flowExecCallback.flowStarted(flowId, result);
 
-    CompletableFuture<Void> unusedFinished =
-        FuturesTool.whenAllCompleteRun(
-            List.of(result), () -> flowExecCallback.flowFinished(flowId), scheduler);
+    // Run where result completes, not on the scheduler: a scheduler that's shut down must not leave the Flow
+    // registered as active forever
+    CompletableFuture<?> unusedFinished = result.whenComplete((v, t) -> flowExecCallback.flowFinished(flowId));
 
     return new SimpleFlowFuture<>(flowId, result);
   }
@@ -654,6 +654,14 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
               }
             },
             scheduler);
+    // If the scheduler refused to continue (e.g. it's shut down), fail the Flow instead of leaving it hanging
+    CompletableFuture<?> unusedFailure =
+        unused.whenComplete(
+            (v, t) -> {
+              if (t != null) {
+                settableFuture.completeExceptionally(FuturesTool.unwrap(t));
+              }
+            });
   }
 
   /**
