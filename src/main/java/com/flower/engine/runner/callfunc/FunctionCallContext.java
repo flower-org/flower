@@ -10,12 +10,16 @@ public class FunctionCallContext {
   public final List<FunctionCallParameter> functionParameters;
   public final Method function;
   public final String functionName;
+  /** Kept, as it's asked for on every call, though it's only for error messages. */
+  private final String flowStepInfo;
 
   public FunctionCallContext(
       List<FunctionCallParameter> functionParameters, Method function, String functionName) {
     this.functionParameters = functionParameters;
     this.function = function;
     this.functionName = functionName;
+    flowStepInfo =
+        String.format("{ Class: %s; Method: %s }", function.getDeclaringClass().getName(), function.getName());
   }
 
   public boolean hasParameterOfType(ParameterType parameterType) {
@@ -29,6 +33,6 @@ public class FunctionCallContext {
 
   //TODO: Maybe at some point rewire everything and replace this with expected Flow/Step info
   public String getFlowStepInfo() {
-    return String.format("{ Class: %s; Method: %s }", function.getDeclaringClass().getName(), function.getName());
+    return flowStepInfo;
   }
 }
