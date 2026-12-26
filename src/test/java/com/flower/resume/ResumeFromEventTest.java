@@ -245,6 +245,79 @@ public class ResumeFromEventTest {
     resumed.getFuture().get(10, TimeUnit.SECONDS);
   }
 
+  /** With its id given, a Flow that never ran runs as any new one: every Event, BEFORE_FLOW first. */
+  @Test
+  void aStartedFlowRunsLikeAnyOther() throws Exception {
+    Flower flower = flower();
+    FlowFuture<ResumeTestFlow> run = flower.getFlowExec(ResumeTestFlow.class).runFlow(new ResumeTestFlow());
+    run.getFuture().get(10, TimeUnit.SECONDS);
+
+    FlowerId flowId = new FlowerId();
+    ResumeCounter counter = new ResumeCounter();
+    FlowFuture<ResumeTestFlow> started =
+        flower
+            .getFlowResumer(ResumeTestFlow.class)
+            .start(flowId, new ResumeTestFlow(), Map.of(ResumeCounter.class, counter), null);
+    assertSame(flowId, started.getFlowId());
+    assertEquals(2, started.getFuture().get(10, TimeUnit.SECONDS).iterations);
+    assertEquals(40, recorded(flowId).size());
+    assertEquals(recorded(run.getFlowId()), recorded(flowId));
+    assertEquals(5, counter.iterationsSeen);
+  }
+
+  /** A child FlowType's state runs as the child, as with runFlow. */
+  @Test
+  void aStartedChildFlowRunsAsItself() throws Exception {
+    Flower flower = new Flower();
+    flower.registerFlow(ResumeTestFlow.class, ResumeChildFlow.class);
+    flower.registerEventProfile(ResumeRecorder.class);
+    flower.registerEventProfile(ResumeCounter.class);
+    flower.initialize();
+    ResumeTestFlow result =
+        flower
+            .getFlowResumer(ResumeTestFlow.class)
+            .start(new FlowerId(), new ResumeChildFlow(), Map.of(), null)
+            .getFuture()
+            .get(10, TimeUnit.SECONDS);
+    assertEquals("child finish", ((ResumeChildFlow) result).childMark);
+  }
+
+  /** Until it's due no Event fires, but it's running: another start or resume with its id is refused. */
+  @Test
+  void aDelayedStartFiresNothingUntilItsDue() throws Exception {
+    Flower flower = flower();
+    FlowResumer<ResumeTestFlow> resumer = flower.getFlowResumer(ResumeTestFlow.class);
+    FlowerId flowId = new FlowerId();
+    long before = System.nanoTime();
+    FlowFuture<ResumeTestFlow> started =
+        resumer.start(flowId, new ResumeTestFlow(), Map.of(), Duration.ofMillis(300));
+    assertThrows(
+        FlowAlreadyRunningException.class, () -> resumer.start(flowId, new ResumeTestFlow(), Map.of(), null));
+    started.getFuture().get(10, TimeUnit.SECONDS);
+    Recorded first = records(flowId).get(0);
+    assertEquals(EventType.BEFORE_FLOW, first.event);
+    assertTrue(first.nanos - before >= Duration.ofMillis(290).toNanos(), "too early");
+    assertEquals(40, records(flowId).size());
+  }
+
+  @Test
+  void invalidStartsAreRejected() {
+    FlowResumer<ResumeTestFlow> resumer = flower().getFlowResumer(ResumeTestFlow.class);
+    assertThrows(
+        IllegalArgumentException.class,
+        () -> resumer.start(new FlowerId(), new ResumeTestFlow(), Map.of(), Duration.ofMillis(-1)));
+    IllegalArgumentException e =
+        assertThrows(
+            IllegalArgumentException.class,
+            () ->
+                resumer.start(
+                    new FlowerId(),
+                    new ResumeTestFlow(),
+                    Map.of(NotAttachedProfile.class, new NotAttachedProfile()),
+                    null));
+    assertTrue(e.getMessage().contains("is not attached to the Flow"), e.getMessage());
+  }
+
   @Test
   void afterFlowExceptionFailsWithTheExceptionWithoutEvents() {
     IllegalStateException failure = new IllegalStateException("failed before");

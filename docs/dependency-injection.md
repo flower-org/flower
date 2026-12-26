@@ -283,7 +283,8 @@ The Flow and EventProfile get separate state instances/fields, but here both fie
 shared clock. Injection completes before `BEFORE_FLOW`, so the Event Function can read its clock immediately.
 
 Prefer DI over an EventProfile state factory (`registerEventProfile(type, factory)`) for shared application
-dependencies: DI works with `registerFlowWithDependencies` and re-injects states supplied in `FlowResume` (which
+dependencies: DI works with `registerFlowWithDependencies` and re-injects states supplied in `FlowResume` or to
+`FlowResumer.start` (which
 bypass the factory). Reserve state factories for custom state construction or extensions that wire private
 runtime objects without exposing a DI profile. If both are used, injection runs
 after the factory returns, subject to the same preset policy; `newEventProfileState(type)` only constructs the

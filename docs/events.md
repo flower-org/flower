@@ -181,7 +181,7 @@ particular order, and can even outlive the Flow. See
 Event Functions are static, and get everything through parameters.
 
 **EventProfile state.** An EventProfile's `@State` fields belong to one instance of the profile per Flow
-instance, created with its registered state factory or no-arg constructor, or supplied in `FlowResume`.
+instance, created with its registered state factory or no-arg constructor, or supplied in `FlowResume` or to `FlowResumer.start`.
 `@In` / `@Out` / `@InOut` refer to these fields, not to the Flow's state:
 
 - `@Out` / `@InOut` are only allowed in `SYNCHRONIZED` and `FINALIZER` Event Functions (rejected at

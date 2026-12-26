@@ -718,7 +718,9 @@ To tolerate states of EventProfiles that aren't attached (e.g. saved before an `
 
 A resumed execution, like a fresh one, starts with no runtime state set up, so its Step and Transit Functions 
 set it up with `@RuntimeStateSetup` (see [Flower engine parameters](#flower-engine-parameters)) the same way as 
-in a normal run; `wasResumed()` is true. Non-terminal resumes also run [Dependency Injection](#dependency-injection) on the supplied 
+in a normal run; `wasResumed()` is true. `FlowResumer.start(flowId, state, eventProfileStates, delay)` is a normal start
+instead, from given states and with a given FlowId, e.g. of a Flow stored before it ever ran: nothing is skipped,
+`BEFORE_FLOW` fires, Dependency Injection runs, and `wasResumed()` is false. Non-terminal resumes also run [Dependency Injection](#dependency-injection) on the supplied
 Flow state and EventProfile states (fresh or supplied), so leave `@State(init = Init.INJECTED)` fields `null` 
 on hand-crafted or restored states under the default `PresetInjectedFields.FAIL` policy; resumes after 
 `AFTER_FLOW` or `FLOW_EXCEPTION` skip execution and injection.

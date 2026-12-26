@@ -257,6 +257,45 @@ public class FlowExecImpl<T> implements InternalFlowExec<T>, FlowResumer<T> {
         });
   }
 
+  @Override
+  @SuppressWarnings("unchecked")
+  public FlowFuture<T> start(
+      FlowId flowId, T flowState, Map<Class<?>, Object> eventProfileStates, @Nullable Duration delay) {
+    if (!flowState.getClass().equals(flowType)) {
+      //Inherited flows will have a different executor.
+      return flowRunner
+          .getFlowResumer((Class<T>) flowState.getClass())
+          .start(flowId, flowState, eventProfileStates, delay);
+    }
+    if (delay != null && delay.isNegative()) {
+      throw new IllegalArgumentException("Start delay can't be negative: " + delay);
+    }
+    if (flowRunner.isActive(flowId)) {
+      throw new FlowAlreadyRunningException(flowId);
+    }
+    ResumeValidator.validateEventProfiles(
+        String.format("Flow [%s] FlowId [%s] from its start", flowCallContext.flowName, flowId),
+        eventProfileStates.keySet(),
+        flowCallContext,
+        flowRunner.getUnattachedEventProfileStates());
+
+    CompletableFuture<Void> due = thenDelay(CompletableFuture.completedFuture(null), delay);
+    return execute(
+        flowId,
+        flowState,
+        eventProfileStates,
+        flowCallContext.firstStepName,
+        false,
+        (flow, settable) ->
+            transitionToNextStep(
+                flow,
+                delay == null
+                    ? flowCallContext.runFirstStep(flow).getRight()
+                    : FuturesTool.transformAsync(
+                        due, void_ -> flowCallContext.runFirstStep(flow).getRight(), scheduler),
+                settable));
+  }
+
   static InternalTransition transition(FlowResume<?> resume) {
     String nextStep = resume.nextStep();
     InternalTransition transition =

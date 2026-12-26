@@ -28,18 +28,8 @@ final class ResumeValidator {
     EventType after = resume.afterEvent();
     String what = String.format("Flow [%s] FlowId [%s] after %s", flowCallContext.flowName, flowId, after);
 
-    List<Class<?>> unattachedProfiles = new ArrayList<>();
-    for (Class<?> eventProfileType : resume.eventProfileStates().keySet()) {
-      if (!flowCallContext.eventContexts.containsKey(eventProfileType)) {
-        switch (unattached) {
-          case FAIL:
-            throw new IllegalArgumentException(unattachedMessage(what, eventProfileType));
-          case WARN:
-            unattachedProfiles.add(eventProfileType);
-            break;
-        }
-      }
-    }
+    List<Class<?>> unattachedProfiles =
+        unattachedProfiles(what, resume.eventProfileStates().keySet(), flowCallContext, unattached);
 
     String step = resume.step();
     StepCallContext stepCall = null;
@@ -101,6 +91,39 @@ final class ResumeValidator {
       reject(what, resume.flowException() != null, "a flow exception");
     }
 
+    warnUnattached(what, unattachedProfiles);
+  }
+
+  /** Checks that given EventProfile states are of EventProfiles attached to the Flow, as {@code unattached} says. */
+  static void validateEventProfiles(
+      String what,
+      Set<Class<?>> eventProfileTypes,
+      FlowCallContext flowCallContext,
+      UnattachedEventProfileStates unattached) {
+    warnUnattached(what, unattachedProfiles(what, eventProfileTypes, flowCallContext, unattached));
+  }
+
+  private static List<Class<?>> unattachedProfiles(
+      String what,
+      Set<Class<?>> eventProfileTypes,
+      FlowCallContext flowCallContext,
+      UnattachedEventProfileStates unattached) {
+    List<Class<?>> unattachedProfiles = new ArrayList<>();
+    for (Class<?> eventProfileType : eventProfileTypes) {
+      if (!flowCallContext.eventContexts.containsKey(eventProfileType)) {
+        switch (unattached) {
+          case FAIL:
+            throw new IllegalArgumentException(unattachedMessage(what, eventProfileType));
+          case WARN:
+            unattachedProfiles.add(eventProfileType);
+            break;
+        }
+      }
+    }
+    return unattachedProfiles;
+  }
+
+  private static void warnUnattached(String what, List<Class<?>> unattachedProfiles) {
     // Unused by createFlow, which only takes the states of attached EventProfiles
     for (Class<?> eventProfileType : unattachedProfiles) {
       UnattachedEventProfileStates.LOGGER.warning(

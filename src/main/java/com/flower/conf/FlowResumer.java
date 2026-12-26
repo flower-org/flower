@@ -1,5 +1,9 @@
 package com.flower.conf;
 
+import java.time.Duration;
+import java.util.Map;
+import javax.annotation.Nullable;
+
 /**
  * Starts a Flow at a given point of its execution, see {@link FlowResume}: e.g. to debug a Flow from a
  * hand-made state, or to resume a saved Flow.
@@ -24,4 +28,22 @@ public interface FlowResumer<T> {
    *     lacks data its start Event needs, or has data it doesn't allow
    */
   FlowFuture<T> resume(FlowResume<T> resume);
+
+  /**
+   * Runs a Flow that never started, from the very beginning, {@code BEFORE_FLOW} included: {@code runFlow}, for a
+   * Flow whose id was given out before, e.g. one submitted by another process. Not a resume: every Event fires as in
+   * a normal run, and {@link RuntimeStateSetupPrm#wasResumed()} is false.
+   *
+   * @param flowId the Flow's id
+   * @param state the Flow's initial state
+   * @param eventProfileStates EventProfile states by EventProfile class; EventProfiles not in it get fresh
+   *     instances. One that isn't attached to the Flow is handled as in {@link #resume}
+   * @param delay how long to wait before {@code BEFORE_FLOW}; null - don't. The Flow counts as running meanwhile
+   * @return Flow instance in a final state
+   * @throws FlowAlreadyRunningException if a Flow with {@code flowId} is running in this engine
+   * @throws IllegalArgumentException if {@code delay} is negative, or an EventProfile state isn't of an attached
+   *     EventProfile
+   */
+  FlowFuture<T> start(
+      FlowId flowId, T state, Map<Class<?>, Object> eventProfileStates, @Nullable Duration delay);
 }

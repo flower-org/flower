@@ -26,7 +26,10 @@ import java.util.function.Supplier;
  * <p>One instance per Flow execution, shared by its Step, Transit and Global functions. Thread-safe.
  */
 public interface RuntimeStateSetupPrm {
-  /** Whether this execution was started with {@link FlowResumer#resume}, rather than {@code runFlow}. */
+  /**
+   * Whether this execution was started with {@link FlowResumer#resume}, rather than {@code runFlow} or {@link
+   * FlowResumer#start}.
+   */
   boolean wasResumed();
 
   /** {@link #isDone(Object)} for the default key. */
